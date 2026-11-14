@@ -31,6 +31,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		switch args[0] {
 		case "check":
 			return runCheck(args[1:], stdout, stderr)
+		case "init":
+			return runInit(args[1:], stdout, stderr)
 		case "version":
 			fmt.Fprintf(stdout, "envbouncer %s\n", version)
 			return 0
