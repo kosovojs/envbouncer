@@ -94,8 +94,10 @@ func Run(rules []*schema.Rule, env map[string]string, opt Options) Result {
 			msg = Describe(r, secret, v, msg)
 			var def *string
 			if r.Default != nil && !secret {
-				msg += " (default: " + *r.Default + ")"
-				def = r.Default
+				if shown, why := redact(r, *r.Default); why == "" {
+					msg += " (default: " + shown + ")"
+					def = &shown
+				}
 			}
 			fail(KindInvalid, msg, def)
 			continue

@@ -119,3 +119,25 @@ func TestRunNormalize(t *testing.T) {
 		t.Errorf("no normalize: %v", res.Set)
 	}
 }
+
+func TestRunDefaultRedaction(t *testing.T) {
+	masked := "postgres://app:****@db"
+	tests := []struct {
+		rule string
+		want string
+		def  *string
+	}{
+		{`DB: postgres-url(db, default="postgres://app:S3CR3T@db")`, `(default: postgres://app:****@db)`, &masked},
+		{`DB: url(default="https://h/x?api_key=S3CR3T")`, "", nil},
+		{`DB: url(default="https://h:bad/S3CR3T@x")`, "", nil},
+		{`DB: string(min=99, default="app:S3CR3T@tcp(db)/x")`, "", nil},
+	}
+	for _, tt := range tests {
+		res := Run(rules(t, tt.rule), map[string]string{"DB": "x"}, Options{})
+		p := res.Problems[0]
+		if strings.Contains(p.Message, "S3CR3T") || !reflect.DeepEqual(p.Default, tt.def) ||
+			strings.Contains(p.Message, "(default:") != (tt.want != "") || !strings.Contains(p.Message, tt.want) {
+			t.Errorf("%s: %+v", tt.rule, p)
+		}
+	}
+}

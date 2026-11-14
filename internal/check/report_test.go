@@ -22,7 +22,7 @@ func TestIsSecret(t *testing.T) {
 		want bool
 	}{
 		{"DB_PASSWORD: string", true}, {"GITHUB_TOKEN: string", true}, {"STRIPE_API_KEY: string", true},
-		{"APIKEY: string", true}, {"db_pass: string", true}, {"AUTH: string", true}, {"JWT_SALT: string", true},
+		{"APIKEY: string", true}, {"db_pass: string", true}, {"DBPASSWORD: string", true}, {"AUTH: string", true}, {"JWT_SALT: string", true},
 		{"PASSENGER_COUNT: int", false}, {"MONKEY: string", false}, {"KEYBOARD_LAYOUT: string", false}, {"TOKENIZER: string", false},
 		{"GITHUB_TOKEN: string(secret=false)", false}, {"PORT: port(secret)", true},
 		{"HOSTS: list(of=string(secret))", true}, {"AUTH_HOSTS: list", true}, {"HOSTS: list", false}, {"TOKENS: list", false},
@@ -63,6 +63,10 @@ func TestDescribe(t *testing.T) {
 		{"DB: postgres-url", false, "postgres://h/db?sslpassword=hunter2", "m", "value hidden (possible credentials): m"},
 		{"DB: postgres-url", false, "postgres://h/db?access-token=hunter2", "m", "value hidden (possible credentials): m"},
 		{"DB: postgres-url", false, "postgres://h/db?sslmode=require", "m", `"postgres://h/db?sslmode=require" m`},
+		{"DATABASE_DSN: string(pattern='.*')", false, "app:hunter2@tcp(db)/x", "m", "value hidden (possible credentials): m"},
+		{"X: string", false, "user:pw@host", "m", "value hidden (possible credentials): m"},
+		{"X: string", false, "a@b.com", "m", `"a@b.com" m`},
+		{"X: string", false, "x:y", "m", `"x:y" m`},
 		{"P: list(of=port)", false, "80,99999", "element #2: out of range 1..65535", "element #2: out of range 1..65535"},
 		{"P: list(of=port)", true, "80,99999", "element #2: x", "value hidden (secret): element #2: x"},
 	}

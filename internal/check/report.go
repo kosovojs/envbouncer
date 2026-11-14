@@ -101,6 +101,38 @@ func quote(s string) string {
 	return strconv.Quote(c) + e
 }
 
+// redact returns value with URL passwords masked, or why!="" if it cannot be shown safely.
+func redact(r *schema.Rule, value string) (shown, why string) {
+	shown = value
+	if urlTypes[r.Type] || strings.Contains(value, "://") {
+		// Credentials can't be reliably located unless userinfo parsed with a password: hide otherwise.
+		u, err := url.Parse(value)
+		switch {
+		case err != nil:
+			return "", "unparseable URL"
+		case secretQuery(u.RawQuery): // ponytail: hide whole value rather than rebuild the query
+			return "", "possible credentials"
+		case u.User == nil && strings.Contains(value, "@"):
+			return "", "possible credentials"
+		case u.User != nil:
+			if _, has := u.User.Password(); !has {
+				return "", "possible credentials"
+			}
+			shown = strings.Replace(u.Redacted(), ":xxxxx@", ":****@", 1)
+		}
+		return shown, ""
+	}
+	if i := strings.LastIndex(value, "@"); i >= 0 && strings.Contains(value[:i], ":") { // DSN-style user:pw@host
+		return "", "possible credentials"
+	}
+	if u, err := url.Parse(value); err == nil && u.User != nil {
+		if _, has := u.User.Password(); has {
+			shown = strings.Replace(u.Redacted(), ":xxxxx@", ":****@", 1)
+		}
+	}
+	return shown, ""
+}
+
 // Describe builds the message for an invalid value: value rendering + " " + msg, or a hidden marker.
 func Describe(r *schema.Rule, secret bool, value, msg string) string {
 	if secret {
@@ -109,33 +141,12 @@ func Describe(r *schema.Rule, secret bool, value, msg string) string {
 	if r.Type == "list" {
 		return msg
 	}
-	hidden := func(why string) string {
-		if msg == "unparseable URL" {
-			return "value hidden (" + why + ")"
-		}
+	shown, why := redact(r, value)
+	switch {
+	case why == "unparseable URL" && msg == "unparseable URL":
+		return "value hidden (" + why + ")"
+	case why != "":
 		return "value hidden (" + why + "): " + msg
-	}
-	shown := value
-	if urlTypes[r.Type] || strings.Contains(value, "://") {
-		// Credentials can't be reliably located unless userinfo parsed with a password: hide otherwise.
-		u, err := url.Parse(value)
-		switch {
-		case err != nil:
-			return hidden("unparseable URL")
-		case secretQuery(u.RawQuery): // ponytail: hide whole value rather than rebuild the query
-			return hidden("possible credentials")
-		case u.User == nil && strings.Contains(value, "@"):
-			return hidden("possible credentials")
-		case u.User != nil:
-			if _, has := u.User.Password(); !has {
-				return hidden("possible credentials")
-			}
-			shown = strings.Replace(u.Redacted(), ":xxxxx@", ":****@", 1)
-		}
-	} else if u, err := url.Parse(value); err == nil && u.User != nil {
-		if _, has := u.User.Password(); has {
-			shown = strings.Replace(u.Redacted(), ":xxxxx@", ":****@", 1)
-		}
 	}
 	return quote(shown) + " " + msg
 }
