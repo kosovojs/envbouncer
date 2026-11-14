@@ -1,0 +1,182 @@
+package check
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/edgars/envbouncer/internal/schema"
+)
+
+func rule(t *testing.T, s string) *schema.Rule {
+	t.Helper()
+	rs, err := schema.Inline([]string{s})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return rs[0]
+}
+
+func TestIsSecret(t *testing.T) {
+	tests := []struct {
+		rule string
+		want bool
+	}{
+		{"DB_PASSWORD: string", true}, {"GITHUB_TOKEN: string", true}, {"STRIPE_API_KEY: string", true},
+		{"APIKEY: string", true}, {"db_pass: string", true}, {"AUTH: string", true}, {"JWT_SALT: string", true},
+		{"PASSENGER_COUNT: int", false}, {"MONKEY: string", false}, {"KEYBOARD_LAYOUT: string", false}, {"TOKENIZER: string", false},
+		{"GITHUB_TOKEN: string(secret=false)", false}, {"PORT: port(secret)", true},
+		{"HOSTS: list(of=string(secret))", true}, {"AUTH_HOSTS: list", true}, {"HOSTS: list", false}, {"TOKENS: list", false},
+	}
+	for _, tt := range tests {
+		if got := IsSecret(rule(t, tt.rule)); got != tt.want {
+			t.Errorf("%s: %v", tt.rule, got)
+		}
+	}
+}
+
+func TestDescribe(t *testing.T) {
+	long := strings.Repeat("é", 70)
+	tests := []struct {
+		rule   string
+		secret bool
+		value  string
+		msg    string
+		want   string
+	}{
+		{"API_KEY: string", true, "sk_live_S3CR3T", "shorter than 32 characters", "value hidden (secret): shorter than 32 characters"},
+		{"PORT: port", false, "80800", "out of range 1..65535", `"80800" out of range 1..65535`},
+		{"X: string", false, long, "m", `"` + strings.Repeat("é", 60) + `"… m`},
+		{"X: string", false, "a\x1bb\n", "m", `"a\x1bb\n" m`},
+		{"DB: postgres-url", false, "postgres://app:hunter2@db:5432/app", "m", `"postgres://app:****@db:5432/app" m`},
+		{"DB: redis-url", false, "redis://:hunter2@cache", "m", `"redis://:****@cache" m`},
+		{"DB: postgres-url", false, "postgres://app:hunter2@db:bad/app", "unparseable URL", "value hidden (unparseable URL)"},
+		{"DB: postgres-url", false, "//u:hunter2@h:bad/db", "unparseable URL", "value hidden (unparseable URL)"},
+		{"DSN: string(min=99)", false, "postgres://u:hunter2@h/db", "m", `"postgres://u:****@h/db" m`},
+		{"DSN: string(min=99)", false, "postgres://u:hunter2@h:bad/db", "m", "value hidden (unparseable URL)"},
+		{"P: list(of=port)", false, "80,99999", "element #2: out of range 1..65535", "element #2: out of range 1..65535"},
+		{"P: list(of=port)", true, "80,99999", "element #2: x", "value hidden (secret): element #2: x"},
+	}
+	for _, tt := range tests {
+		if got := Describe(rule(t, tt.rule), tt.secret, tt.value, tt.msg); got != tt.want {
+			t.Errorf("%s: got %q want %q", tt.rule, got, tt.want)
+		}
+	}
+}
+
+func TestWriteTextSpecExample(t *testing.T) {
+	rep := Report{Checked: 12, Problems: []Problem{
+		{Var: "PORT", Type: "port", Kind: KindInvalid, Message: `"80800" out of range 1..65535`},
+		{Var: "API_KEY", Type: "string", Kind: KindInvalid, Message: "value hidden (secret): shorter than 32 characters — Stripe secret key"},
+		{Var: "DATABASE_URL", Type: "postgres-url", Kind: KindMissing, Message: "not set"},
+	}}
+	var b strings.Builder
+	WriteText(&b, rep, "/etc/envbouncer/env.schema.yaml", false)
+	want := `envbouncer: 3 problems (schema: /etc/envbouncer/env.schema.yaml)
+
+missing
+  DATABASE_URL  postgres-url  not set
+invalid
+  API_KEY       string        value hidden (secret): shorter than 32 characters — Stripe secret key
+  PORT          port          "80800" out of range 1..65535
+`
+	if b.String() != want {
+		t.Errorf("got\n%s\nwant\n%s", b.String(), want)
+	}
+}
+
+func TestWriteTextEnvFileGroup(t *testing.T) {
+	rep := Report{WarnOnly: true, Checked: 1, Problems: []Problem{
+		{Var: "PORT", Kind: KindDuplicate, Message: "duplicate key", Source: ".env", Line: 3},
+		{Var: "1BAD", Kind: KindBadKey, Message: "invalid key name", Source: ".env", Line: 2},
+		{Var: "PORT", Kind: KindDuplicate, Message: "duplicate key", Source: ".env", Line: 1},
+		{Var: "X", Type: "string", Kind: KindFileConflict, Message: "both X and X_FILE set"},
+	}}
+	var b strings.Builder
+	WriteText(&b, rep, "", false)
+	want := `envbouncer: 4 problems (warn-only, continuing)
+
+invalid
+  X       string  both X and X_FILE set
+env file
+  "1BAD"  .env:2  invalid key name
+  PORT    .env:1  duplicate key
+  PORT    .env:3  duplicate key
+`
+	if b.String() != want {
+		t.Errorf("got\n%s\nwant\n%s", b.String(), want)
+	}
+}
+
+// A bad-key name is raw text from the file: escaped and cut at 60 runes in both formats.
+func TestBadKeyNameTruncated(t *testing.T) {
+	raw := "\x1b[31m" + strings.Repeat("é", 70) // 5 + 70 runes
+	rep := Report{Checked: 1, Problems: []Problem{{Var: raw, Kind: KindBadKey, Message: "invalid key name", Source: ".env", Line: 4}}}
+
+	var b strings.Builder
+	WriteText(&b, rep, "", false)
+	want := "envbouncer: 1 problem\n\nenv file\n  \"\\x1b[31m" + strings.Repeat("é", 55) + "\"…  .env:4  invalid key name\n"
+	if b.String() != want {
+		t.Errorf("text got %q want %q", b.String(), want)
+	}
+
+	b.Reset()
+	if err := WriteJSON(&b, rep); err != nil {
+		t.Fatal(err)
+	}
+	want = `{"ok":false,"warnOnly":false,"checked":1,"problems":[{"var":"\u001b[31m` + strings.Repeat("é", 55) + `…","kind":"bad-key","message":"invalid key name","source":".env","line":4}]}` + "\n"
+	if b.String() != want {
+		t.Errorf("json got %q want %q", b.String(), want)
+	}
+	if rep.Problems[0].Var != raw {
+		t.Error("input report was mutated")
+	}
+
+	// short names are untouched in JSON
+	b.Reset()
+	WriteJSON(&b, Report{Problems: []Problem{{Var: "1BAD", Kind: KindBadKey, Message: "m"}}})
+	if !strings.Contains(b.String(), `"var":"1BAD"`) {
+		t.Error(b.String())
+	}
+}
+
+func TestWriteTextSmall(t *testing.T) {
+	var b strings.Builder
+	WriteText(&b, Report{OK: true, Checked: 1, Problems: []Problem{}}, "x.yaml", false)
+	if b.String() != "envbouncer: ok (1 var checked)\n" {
+		t.Error(b.String())
+	}
+	b.Reset()
+	WriteText(&b, Report{OK: true, Checked: 12}, "", false)
+	if b.String() != "envbouncer: ok (12 vars checked)\n" {
+		t.Error(b.String())
+	}
+	b.Reset()
+	WriteText(&b, Report{Checked: 1, Problems: []Problem{{Var: "A", Type: "int", Kind: KindMissing, Message: "not set"}}}, "", true)
+	if !strings.HasPrefix(b.String(), "envbouncer: 1 problem\n") || !strings.Contains(b.String(), "\x1b[1mmissing\x1b[0m") {
+		t.Error(b.String())
+	}
+}
+
+func TestWriteJSON(t *testing.T) {
+	var b strings.Builder
+	WriteJSON(&b, Report{Checked: 12, Problems: []Problem{
+		{Var: "FOO", Kind: KindDuplicate, Message: "duplicate key", Source: ".env", Line: 7},
+		{Var: "PORT", Type: "port", Kind: KindInvalid, Message: `"80800" out of range 1..65535 — <a&b>`},
+	}})
+	want := `{"ok":false,"warnOnly":false,"checked":12,"problems":[{"var":"PORT","type":"port","kind":"invalid","message":"\"80800\" out of range 1..65535 — <a&b>"},{"var":"FOO","kind":"duplicate","message":"duplicate key","source":".env","line":7}]}` + "\n"
+	if b.String() != want {
+		t.Errorf("got %s", b.String())
+	}
+	b.Reset()
+	WriteJSON(&b, Report{OK: true, Checked: 2})
+	if b.String() != `{"ok":true,"warnOnly":false,"checked":2,"problems":[]}`+"\n" {
+		t.Errorf("got %s", b.String())
+	}
+	b.Reset()
+	five := "5"
+	WriteJSON(&b, Report{Checked: 1, Problems: []Problem{{Var: "N", Type: "int", Kind: KindInvalid, Message: `"x" not an integer (default: 5)`, Default: &five}}})
+	want = `{"ok":false,"warnOnly":false,"checked":1,"problems":[{"var":"N","type":"int","kind":"invalid","message":"\"x\" not an integer (default: 5)","default":"5"}]}` + "\n"
+	if b.String() != want {
+		t.Errorf("got %s", b.String())
+	}
+}

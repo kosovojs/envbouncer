@@ -1,0 +1,199 @@
+package check
+
+import (
+	"cmp"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/edgars/envbouncer/internal/schema"
+)
+
+const (
+	KindMissing        = "missing"
+	KindInvalid        = "invalid"
+	KindDuplicate      = "duplicate"
+	KindBadKey         = "bad-key"
+	KindFileConflict   = "file-conflict"
+	KindFileUnreadable = "file-unreadable"
+)
+
+type Problem struct {
+	Var     string  `json:"var"`
+	Type    string  `json:"type,omitempty"`
+	Kind    string  `json:"kind"`
+	Message string  `json:"message"`
+	Default *string `json:"default,omitempty"` // invalid problems of non-secret vars that have a default
+	Source  string  `json:"source,omitempty"`
+	Line    int     `json:"line,omitempty"`
+}
+
+type Report struct {
+	OK       bool      `json:"ok"`
+	WarnOnly bool      `json:"warnOnly"`
+	Checked  int       `json:"checked"`
+	Problems []Problem `json:"problems"` // written as [] when empty
+}
+
+const maxShown = 60
+
+var secretWords = map[string]bool{
+	"password": true, "passwd": true, "pass": true, "pwd": true, "secret": true, "token": true, "key": true,
+	"apikey": true, "credential": true, "credentials": true, "auth": true, "private": true, "salt": true,
+}
+
+var urlTypes = map[string]bool{"url": true, "postgres-url": true, "mysql-url": true, "redis-url": true, "amqp-url": true}
+
+// IsSecret: explicit option wins, else name words. A list is also secret if its element rule is explicitly secret.
+func IsSecret(r *schema.Rule) bool {
+	var s bool
+	if r.Secret != nil {
+		s = *r.Secret
+	} else {
+		for w := range strings.SplitSeq(strings.ToLower(r.Name), "_") {
+			if secretWords[w] {
+				s = true
+				break
+			}
+		}
+	}
+	return s || r.Of != nil && r.Of.Secret != nil && *r.Of.Secret
+}
+
+// cut keeps the first 60 runes of s and reports whether anything was dropped.
+func cut(s string) (string, bool) {
+	n := 0
+	for i := range s {
+		if n == maxShown {
+			return s[:i], true
+		}
+		n++
+	}
+	return s, false
+}
+
+// quote: first 60 runes, strconv.Quote'd (control chars escaped), "…" appended if cut.
+func quote(s string) string {
+	c, cutOff := cut(s)
+	q := strconv.Quote(c)
+	if cutOff {
+		q += "…"
+	}
+	return q
+}
+
+// Describe builds the message for an invalid value: value rendering + " " + msg, or a hidden marker.
+func Describe(r *schema.Rule, secret bool, value, msg string) string {
+	if secret {
+		return "value hidden (secret): " + msg
+	}
+	if r.Type == "list" {
+		return msg
+	}
+	shown := value
+	u, err := url.Parse(value)
+	switch {
+	case err != nil:
+		// The password can't be located in an unparseable URL, so hide the whole value.
+		if urlTypes[r.Type] || strings.Contains(value, "://") {
+			return "value hidden (unparseable URL)"
+		}
+	default:
+		if _, has := u.User.Password(); has {
+			shown = strings.Replace(u.Redacted(), ":xxxxx@", ":****@", 1)
+		}
+	}
+	return quote(shown) + " " + msg
+}
+
+func group(kind string) int {
+	switch kind {
+	case KindMissing:
+		return 0
+	case KindDuplicate, KindBadKey:
+		return 2
+	}
+	return 1
+}
+
+// sorted returns a sorted copy.
+func sorted(ps []Problem) []Problem {
+	out := slices.Clone(ps)
+	slices.SortStableFunc(out, func(a, b Problem) int {
+		return cmp.Or(cmp.Compare(group(a.Kind), group(b.Kind)), cmp.Compare(a.Var, b.Var), cmp.Compare(a.Line, b.Line))
+	})
+	return out
+}
+
+func plural(n int, word string) string {
+	if n == 1 {
+		return fmt.Sprintf("1 %s", word)
+	}
+	return fmt.Sprintf("%d %ss", n, word)
+}
+
+func WriteText(w io.Writer, rep Report, schemaPath string, color bool) {
+	if len(rep.Problems) == 0 {
+		fmt.Fprintf(w, "envbouncer: ok (%s checked)\n", plural(rep.Checked, "var"))
+		return
+	}
+	ps := sorted(rep.Problems)
+	names, types := make([]string, len(ps)), make([]string, len(ps))
+	nameW, typeW := 0, 0
+	for i, p := range ps {
+		names[i], types[i] = p.Var, p.Type
+		if p.Kind == KindBadKey {
+			names[i] = quote(p.Var) // raw file text: escape and truncate
+		}
+		if group(p.Kind) == 2 {
+			types[i] = fmt.Sprintf("%s:%d", p.Source, p.Line)
+		}
+		nameW, typeW = max(nameW, len([]rune(names[i]))), max(typeW, len([]rune(types[i])))
+	}
+	var parts []string
+	if schemaPath != "" {
+		parts = append(parts, "schema: "+schemaPath)
+	}
+	if rep.WarnOnly {
+		parts = append(parts, "warn-only, continuing")
+	}
+	fmt.Fprintf(w, "envbouncer: %s", plural(len(ps), "problem"))
+	if len(parts) > 0 {
+		fmt.Fprintf(w, " (%s)", strings.Join(parts, "; "))
+	}
+	fmt.Fprint(w, "\n\n")
+	headers := [3]string{"missing", "invalid", "env file"}
+	last := -1
+	for i, p := range ps {
+		if g := group(p.Kind); g != last {
+			last = g
+			if color {
+				fmt.Fprintf(w, "\x1b[1m%s\x1b[0m\n", headers[g])
+			} else {
+				fmt.Fprintln(w, headers[g])
+			}
+		}
+		fmt.Fprintf(w, "  %-*s  %-*s  %s\n", nameW, names[i], typeW, types[i], p.Message)
+	}
+}
+
+func WriteJSON(w io.Writer, rep Report) error {
+	rep.Problems = sorted(rep.Problems) // a copy, never nil: written as []
+	if rep.Problems == nil {
+		rep.Problems = []Problem{}
+	}
+	for i := range rep.Problems {
+		if p := &rep.Problems[i]; p.Kind == KindBadKey {
+			if c, cutOff := cut(p.Var); cutOff {
+				p.Var = c + "…"
+			}
+		}
+	}
+	enc := json.NewEncoder(w)
+	enc.SetEscapeHTML(false)
+	return enc.Encode(rep)
+}
