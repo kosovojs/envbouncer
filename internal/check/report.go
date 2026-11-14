@@ -65,25 +65,21 @@ func IsSecret(r *schema.Rule) bool {
 }
 
 // cut keeps the first 60 runes of s and reports whether anything was dropped.
-func cut(s string) (string, bool) {
+func cut(s string) (kept, ellipsis string) {
 	n := 0
 	for i := range s {
 		if n == maxShown {
-			return s[:i], true
+			return s[:i], "…"
 		}
 		n++
 	}
-	return s, false
+	return s, ""
 }
 
 // quote: first 60 runes, strconv.Quote'd (control chars escaped), "…" appended if cut.
 func quote(s string) string {
-	c, cutOff := cut(s)
-	q := strconv.Quote(c)
-	if cutOff {
-		q += "…"
-	}
-	return q
+	c, e := cut(s)
+	return strconv.Quote(c) + e
 }
 
 // Describe builds the message for an invalid value: value rendering + " " + msg, or a hidden marker.
@@ -94,15 +90,28 @@ func Describe(r *schema.Rule, secret bool, value, msg string) string {
 	if r.Type == "list" {
 		return msg
 	}
-	shown := value
-	u, err := url.Parse(value)
-	switch {
-	case err != nil:
-		// The password can't be located in an unparseable URL, so hide the whole value.
-		if urlTypes[r.Type] || strings.Contains(value, "://") {
-			return "value hidden (unparseable URL)"
+	hidden := func(why string) string {
+		if msg == "unparseable URL" {
+			return "value hidden (" + why + ")"
 		}
-	default:
+		return "value hidden (" + why + "): " + msg
+	}
+	shown := value
+	if urlTypes[r.Type] || strings.Contains(value, "://") {
+		// Credentials can't be reliably located unless userinfo parsed with a password: hide otherwise.
+		u, err := url.Parse(value)
+		switch {
+		case err != nil:
+			return hidden("unparseable URL")
+		case u.User == nil && strings.Contains(value, "@"):
+			return hidden("possible credentials")
+		case u.User != nil:
+			if _, has := u.User.Password(); !has {
+				return hidden("possible credentials")
+			}
+			shown = strings.Replace(u.Redacted(), ":xxxxx@", ":****@", 1)
+		}
+	} else if u, err := url.Parse(value); err == nil && u.User != nil {
 		if _, has := u.User.Password(); has {
 			shown = strings.Replace(u.Redacted(), ":xxxxx@", ":****@", 1)
 		}
@@ -188,9 +197,8 @@ func WriteJSON(w io.Writer, rep Report) error {
 	}
 	for i := range rep.Problems {
 		if p := &rep.Problems[i]; p.Kind == KindBadKey {
-			if c, cutOff := cut(p.Var); cutOff {
-				p.Var = c + "…"
-			}
+			c, e := cut(p.Var)
+			p.Var = c + e
 		}
 	}
 	enc := json.NewEncoder(w)

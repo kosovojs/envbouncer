@@ -52,7 +52,12 @@ func TestDescribe(t *testing.T) {
 		{"DB: postgres-url", false, "postgres://app:hunter2@db:bad/app", "unparseable URL", "value hidden (unparseable URL)"},
 		{"DB: postgres-url", false, "//u:hunter2@h:bad/db", "unparseable URL", "value hidden (unparseable URL)"},
 		{"DSN: string(min=99)", false, "postgres://u:hunter2@h/db", "m", `"postgres://u:****@h/db" m`},
-		{"DSN: string(min=99)", false, "postgres://u:hunter2@h:bad/db", "m", "value hidden (unparseable URL)"},
+		{"DSN: string(min=99)", false, "postgres://u:hunter2@h:bad/db", "m", "value hidden (unparseable URL): m"},
+		{"DB: postgres-url", false, "app:hunter2@db:5432/app", "m", "value hidden (possible credentials): m"},
+		{"DB: postgres-url", false, "postgres:/app:hunter2@db/app", "m", "value hidden (possible credentials): m"},
+		{"DB: postgres-url", false, "https://ghp_secret@github.com/x", "m", "value hidden (possible credentials): m"},
+		{"DSN: string(min=99)", false, "/cb?r=https://u:hunter2@h", "m", "value hidden (possible credentials): m"},
+		{"DSN: string(min=99)", false, "see https://ghp_secret@github.com/x", "m", "value hidden (unparseable URL): m"},
 		{"P: list(of=port)", false, "80,99999", "element #2: out of range 1..65535", "element #2: out of range 1..65535"},
 		{"P: list(of=port)", true, "80,99999", "element #2: x", "value hidden (secret): element #2: x"},
 	}
