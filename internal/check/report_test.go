@@ -183,3 +183,24 @@ func TestWriteJSON(t *testing.T) {
 		t.Errorf("got %s", b.String())
 	}
 }
+
+// Bad keys are ordered by line, not by their hidden text, and before named duplicates.
+func TestWriteTextBadKeyOrder(t *testing.T) {
+	rep := Report{Checked: 1, Problems: []Problem{
+		{Var: "Ab=", Kind: KindBadKey, Message: "invalid key name", Source: ".env", Line: 5},
+		{Var: "PORT", Kind: KindDuplicate, Message: "duplicate key", Source: ".env", Line: 1},
+		{Var: "Zx=", Kind: KindBadKey, Message: "invalid key name", Source: ".env", Line: 2},
+	}}
+	var b strings.Builder
+	WriteText(&b, rep, "", false)
+	want := `envbouncer: 3 problems
+
+env file
+  (invalid key)  .env:2  invalid key name
+  (invalid key)  .env:5  invalid key name
+  PORT           .env:1  duplicate key
+`
+	if b.String() != want {
+		t.Errorf("got\n%s\nwant\n%s", b.String(), want)
+	}
+}

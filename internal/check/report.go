@@ -153,8 +153,14 @@ func group(kind string) int {
 // sorted returns a sorted copy.
 func sorted(ps []Problem) []Problem {
 	out := slices.Clone(ps)
+	name := func(p Problem) string { // bad-key text is hidden: never order by it
+		if p.Kind == KindBadKey {
+			return ""
+		}
+		return p.Var
+	}
 	slices.SortStableFunc(out, func(a, b Problem) int {
-		return cmp.Or(cmp.Compare(group(a.Kind), group(b.Kind)), cmp.Compare(a.Var, b.Var), cmp.Compare(a.Line, b.Line))
+		return cmp.Or(cmp.Compare(group(a.Kind), group(b.Kind)), cmp.Compare(name(a), name(b)), cmp.Compare(a.Line, b.Line))
 	})
 	return out
 }
