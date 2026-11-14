@@ -20,7 +20,7 @@ invalid
 
 ## Install
 
-Prebuilt binaries (linux, darwin, windows, freebsd) are on the [Releases](https://github.com/kosovojs/envbouncer/releases) page, with a `SHA256SUMS` file:
+Prebuilt binaries (linux amd64/arm64/armv7, macOS amd64/arm64, windows amd64) are on the [Releases](https://github.com/kosovojs/envbouncer/releases) page, with a `SHA256SUMS` file:
 
 ```sh
 base=https://github.com/kosovojs/envbouncer/releases/latest/download
