@@ -41,13 +41,13 @@ Or Docker (`ghcr.io/kosovojs/envbouncer`, linux amd64/arm64/arm-v7):
 docker run --rm -e PORT=8080 ghcr.io/kosovojs/envbouncer 'PORT: port'
 ```
 
-`latest` only moves on stable release tags (not prereleases like `v1.0.0-rc.1`). Pin a version tag (`1.2.3`, `1.2`, or `1` once past v0) in production.
+Image tags per git tag `vX.Y.Z`: `X.Y.Z`, `X.Y`, `X` (from v1 on), `latest` (stable tags only, not `-rc.1` etc.), and `sha-<commit>`. Pin `X.Y.Z` or `X.Y` in production.
 
 ## Docker
 
 ```dockerfile
 FROM gcr.io/distroless/static:nonroot
-COPY --from=ghcr.io/kosovojs/envbouncer:latest /usr/local/bin/envbouncer /usr/local/bin/envbouncer
+COPY --from=ghcr.io/kosovojs/envbouncer:0.1 /usr/local/bin/envbouncer /usr/local/bin/envbouncer
 COPY env.schema.yaml /etc/envbouncer/env.schema.yaml
 COPY server /app/server
 ENV ENVBOUNCER_SCHEMA=/etc/envbouncer/env.schema.yaml
@@ -65,6 +65,13 @@ CMD ["/app/server"]
 ```
 
 Add `-q` to the entrypoint to drop the `envbouncer: ok (N vars checked)` line from the container log. Exec mode is unix only (`check` also runs on Windows).
+
+## Releasing
+
+1. Push a tag: `git tag v0.2.0 && git push origin v0.2.0`. This builds and pushes the Docker image (`docker.yml`).
+2. Publish a GitHub release for that tag (`gh release create v0.2.0 --generate-notes`). This builds the binaries and attaches them plus `SHA256SUMS` (`release.yml`). A tag alone does not produce binaries, and `releases/latest/download/...` only works once a release exists.
+
+Both workflows can also be run by hand from the Actions tab. A manual Docker run on a branch only gets `<branch>` and `sha-<commit>` tags. On a stable tag it also moves `latest`, so only re-run the newest tag by hand.
 
 ## Build
 
