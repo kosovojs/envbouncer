@@ -1,9 +1,11 @@
 package schema
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -63,7 +65,7 @@ var genericOpts = opts{"secret": kBool, "default": kStr, "allowEmpty": kBool, "d
 // bareFlags may be written without "=true".
 var bareFlags = map[string]bool{"secret": true, "strict": true, "ci": true, "exists": true, "db": true, "allowEmpty": true}
 
-func withSchemes(s ...string) func(*Rule) { return func(r *Rule) { r.Schemes = s } }
+func withSchemes(s ...string) func(*Rule) { return func(r *Rule) { r.Schemes = slices.Clone(s) } }
 
 var types = map[string]typeSpec{
 	"string": {opts: opts{"min": kNat, "max": kNat, "pattern": kRegex, "startsWith": kStr, "endsWith": kStr}},
@@ -116,7 +118,11 @@ func Build(name string, optional bool, e Expr) (*Rule, error) {
 		}
 		if key == "" {
 			if e.Type != "enum" {
-				return nil, errf("unexpected value %q: only enum takes positional values, not %s", a.Value, e.Type)
+				tok := a.Value
+				if a.Sub != nil {
+					tok = a.Sub.Type
+				}
+				return nil, errf("unexpected value %q: only enum takes positional values, not %s", tok, e.Type)
 			}
 			if a.Sub != nil {
 				return nil, errf("enum member cannot be a nested type")
@@ -143,6 +149,13 @@ func Build(name string, optional bool, e Expr) (*Rule, error) {
 			return nil, errf("option %q: %v", key, err)
 		}
 	}
+	if r.Kind != "" {
+		for _, a := range e.Args {
+			if a.Key == "exists" && a.Value == "false" {
+				return nil, errf("kind implies exists; exists=false not allowed")
+			}
+		}
+	}
 	if e.Type == "enum" && len(r.Values) == 0 {
 		return nil, errf("enum needs at least one member")
 	}
@@ -166,7 +179,10 @@ func (r *Rule) set(name string, k optKind, a Arg) error {
 		}
 		of, err := Build(r.Name, false, sub)
 		r.Of = of
-		return err
+		if err != nil {
+			return errors.New(strings.TrimPrefix(err.Error(), r.Name+": "))
+		}
+		return nil
 	}
 	if a.Sub != nil {
 		return fmt.Errorf("does not take a nested type")

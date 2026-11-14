@@ -91,6 +91,10 @@ func TestBuildErrors(t *testing.T) {
 		{"X: duration(max=-0)", "max"},
 		{"X: duration(max=+0)", "max"},
 		{"X: string(desc=port(1))", "desc"},
+		{"X: path(kind=file, exists=false)", "kind implies exists"},
+		{"X: path(exists=false, kind=dir)", "kind implies exists"},
+		{"X: string(port(1))", `unexpected value "port"`},
+		{"X: list(of=nope)", `X: option "of": unknown type "nope"`},
 	}
 	for _, tt := range tests {
 		name, opt, e, err := ParseRule(tt.in)
