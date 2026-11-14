@@ -41,7 +41,7 @@ Or Docker (`ghcr.io/kosovojs/envbouncer`, linux amd64/arm64/arm-v7):
 docker run --rm -e PORT=8080 ghcr.io/kosovojs/envbouncer 'PORT: port'
 ```
 
-`latest` only moves on stable release tags (not prereleases like `v1.0.0-rc.1`). Pin a version tag (`1.2.3`, `1.2`, or `1` once past v0) in production. The GHCR package is private after the first push; make it public once in package settings.
+`latest` only moves on stable release tags (not prereleases like `v1.0.0-rc.1`). Pin a version tag (`1.2.3`, `1.2`, or `1` once past v0) in production.
 
 ## Docker
 
