@@ -109,6 +109,9 @@ func TestLoadFileErrors(t *testing.T) {
 		{"X:\n  type: list\n  of: {type: port, required: false}\n", `unknown option "required"`},
 		{"- PORT\n", "mapping"},
 		{"X: port(\n", "X"},
+		{"$schema: a\n$schema: b\nX: string\n", `duplicate key "$schema"`},
+		{"---\nA: port\n---\nB: int\n", "multiple YAML documents not allowed"},
+		{"A: [1\n", ":1: "},
 	}
 	for _, tt := range tests {
 		p := writeSchema(t, tt.body)
@@ -123,9 +126,11 @@ func TestLoadFileErrors(t *testing.T) {
 }
 
 func TestLoadFileEmpty(t *testing.T) {
-	rules, err := LoadFile(writeSchema(t, "# nothing\n"))
-	if err != nil || len(rules) != 0 {
-		t.Fatalf("%v %v", rules, err)
+	for _, body := range []string{"# nothing\n", "", "---\n", "~\n"} {
+		rules, err := LoadFile(writeSchema(t, body))
+		if err != nil || len(rules) != 0 {
+			t.Fatalf("%q: %v %v", body, rules, err)
+		}
 	}
 }
 

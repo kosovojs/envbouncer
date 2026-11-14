@@ -1,12 +1,17 @@
 package schema
 
 import (
+	"bytes"
 	"fmt"
+	"io"
 	"os"
+	"regexp"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
 )
+
+var yamlLine = regexp.MustCompile(`line (\d+)`)
 
 // LoadFile reads a YAML schema file; rules keep file order.
 func LoadFile(path string) ([]*Rule, error) {
@@ -14,16 +19,32 @@ func LoadFile(path string) ([]*Rule, error) {
 	if err != nil {
 		return nil, fmt.Errorf("cannot read schema: %w", err)
 	}
-	var doc yaml.Node
-	if err := yaml.Unmarshal(b, &doc); err != nil {
-		return nil, fmt.Errorf("%s: %v", path, err)
+	var doc, extra yaml.Node
+	dec := yaml.NewDecoder(bytes.NewReader(b))
+	err = dec.Decode(&doc)
+	if err == nil {
+		if err = dec.Decode(&extra); err == nil {
+			return nil, fmt.Errorf("%s: multiple YAML documents not allowed", path)
+		}
+		if err == io.EOF {
+			err = nil
+		}
 	}
-	if doc.Kind == 0 {
+	if err == io.EOF { // empty file
 		return nil, nil
 	}
-	root := doc.Content[0]
+	if err != nil {
+		if m := yamlLine.FindStringSubmatch(err.Error()); m != nil {
+			return nil, fmt.Errorf("%s:%s: %v", path, m[1], err)
+		}
+		return nil, fmt.Errorf("%s: %v", path, err)
+	}
 	if err := noAnchors(path, &doc); err != nil {
 		return nil, err
+	}
+	root := doc.Content[0]
+	if root.Kind == yaml.ScalarNode && root.Tag == "!!null" {
+		return nil, nil
 	}
 	if root.Kind != yaml.MappingNode {
 		return nil, fmt.Errorf("%s:%d: schema must be a mapping of NAME: rule", path, root.Line)
@@ -34,6 +55,11 @@ func LoadFile(path string) ([]*Rule, error) {
 	for i := 0; i < len(root.Content); i += 2 {
 		k, v := root.Content[i], root.Content[i+1]
 		if strings.HasPrefix(k.Value, "$") {
+			// $ values are opaque; only duplicates are checked
+			if seen[k.Value] {
+				return nil, fmt.Errorf("%s:%d: duplicate key %q", path, k.Line, k.Value)
+			}
+			seen[k.Value] = true
 			continue
 		}
 		l.name = k.Value
