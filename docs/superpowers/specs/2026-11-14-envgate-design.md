@@ -112,6 +112,7 @@ TYPE, IDENT := [a-z][a-zA-Z0-9-]*
 - Options whose value is a list (`schemes`) split on `|`, quoted or not: `schemes=http|https`. String options (`pattern`, `startsWith`, …) are never split, so `pattern='a|b'` is a regex alternation.
 - `typeexpr` as a value allows nesting: `list(of=port(min=1024), sep=';')`.
 - `default=V` makes the var optional, as `?` does. The two can be combined. Inline has no `required` option; the object form's `required: true` + `default` → schema error.
+- **Duplicates → schema error:** the same var twice after stripping `?` (`TOKEN` and `TOKEN?`), duplicate keys in an object or in the YAML mapping, the same option twice in one rule (`secret, secret=false`), or the same var in two inline rules. The one exception: an inline rule may replace a file rule (§4).
 - Unknown types, unknown options, wrong option value types, or `?` + `required: true` together → schema error, exit 2. The message gives the var name and the offending token.
 
 Examples:
@@ -157,7 +158,7 @@ The repo ships `envgate.schema.json`, a JSON Schema describing this file format 
 | `desc=TEXT` | shown next to errors for this var |
 | `file=false` | never resolve `NAME_FILE` for this var (§8) |
 
-**Missing vs empty:** a var that is unset, *or* set to the empty string, is **missing**, unless `allowEmpty` is set. A missing required var is an error. A missing optional var is skipped. Values are **never trimmed**: `" 8080"` is not an int.
+**Missing vs empty:** an **unset** var is always missing; `allowEmpty` never changes that. A var **set to the empty string** also counts as missing, unless `allowEmpty` is set, in which case `""` is a valid value. A missing required var is an error. A missing optional var is skipped. Values are **never trimmed**: `" 8080"` is not an int.
 
 ### 6.2 Built-in types
 
@@ -195,6 +196,8 @@ Presets are just types with tuned defaults. A user's options override the preset
 - For non-secret vars, the value is shown quoted and truncated to 60 runes, with control chars escaped.
 - URL-typed values always mask the userinfo password: `postgres://app:****@db:5432/app`. If a URL-typed value **fails to parse**, it is hidden entirely (`value hidden (unparseable URL)`), because the password can't be located.
 - `.env` parse errors and findings report `file:line` and the key, never the line's content.
+- **Lists:** a list value is **never** printed, whole or per element. Element errors cite the index only: `element #2: out of range 1..65535`. A list is secret if either the list or its `of` type is secret, or detection marks the name.
+- Every message is built by envgate from the rule, never by echoing a parser's error string. Go's `url.Parse` and `strconv` errors embed the input, so they must not be passed through.
 - The JSON output follows the same rules.
 
 ## 8. `*_FILE` resolution (`--resolve-files`)
@@ -203,7 +206,8 @@ Off by default. When it's on, for each schema var `X`:
 - `X_FILE` is resolved only if `X` is in the schema, `X_FILE` is **not** in the schema, and `X` doesn't have `file=false`. This way a real `LOG_FILE=/var/log/app.log` is never treated as a reference.
 - `X` and `X_FILE` both set and non-empty → error for `X` ("both X and X_FILE set").
 - Only `X_FILE` set → read the file (max 1 MiB) and strip **one** trailing `\n` or `\r\n`. The content becomes `X`'s value for validation. A missing or unreadable file → error for `X`, naming the path but never the content.
-- In exec mode, the child env gets `X=<content>`, and `X_FILE` is removed.
+- File content containing a NUL byte → error for `X` (`file contains NUL byte`), because env strings can't hold NUL. The content is never printed.
+- Resolution is per var and all-or-nothing. **Only a successful resolution changes the child env:** `X=<content>` is set and `X_FILE` is removed. On a resolution error (conflict, unreadable, NUL) the child env keeps `X` and `X_FILE` exactly as they were. This also applies under `--warn-only`, where the app then starts with its original env for that var.
 - It applies to `--env-file` mode too (paths resolve relative to cwd).
 
 ## 9. Normalization (`--normalize`)
@@ -222,7 +226,11 @@ envgate's own parser (no third-party dotenv lib), dotenv/compose semantics:
 - **Single-quoted values:** literal, can span lines.
 - **Double-quoted values:** can span lines. The escapes are `\n \r \t \" \\ \$`, and `${VAR}` is expanded.
 - **Expansion** forms are `${VAR}`, `$VAR`, `${VAR:-default}` and `${VAR-default}`. They resolve from **earlier keys in the same file only**, never the process env, so host vars can't quietly satisfy a CI check. An undefined var expands to the empty string, which then fails a required rule as missing. Other `${…}` forms (`${VAR:?msg}`, `${VAR:+x}`, …) → exit 2. `$(…)` and backticks are kept **literally** and never executed.
-- **Exit 2 (parse errors):** a line without `=`, an unterminated quote, an unterminated `${`.
+- **After a closing quote** only whitespace, or whitespace plus a `#` comment, may follow. `A="abc"junk` → exit 2. A quote char that isn't the first char of an unquoted value is literal: `A=ab"c` → `ab"c`.
+- **Unknown escapes** in double quotes (`"\d"`) → exit 2. Single quotes have no escapes and can't contain `'`.
+- **`$VAR` boundary:** the name is the longest `[A-Za-z_][A-Za-z0-9_]*` run after `$`. A `$` not followed by a name char or `{` is literal (`a$`, `$1`, `$-`).
+- **`${VAR:-default}` / `${VAR-default}`:** the default is literal text up to the first `}`. Nested expansion (`${A:-${B}}`, `${A:-$B}`) → exit 2. `${}` or an invalid name inside `${…}` → exit 2.
+- **Exit 2 (parse errors):** a line without `=`, an unterminated quote, an unterminated `${`, plus every exit-2 case listed above.
 - **Validation findings (exit 1, with `file:line`):** duplicate keys (both lines reported; the last one wins for validation), and invalid key names (not `[A-Za-z_][A-Za-z0-9_]*`).
 
 ## 11. Exec mode
@@ -274,7 +282,7 @@ On success: `envgate: ok (12 vars checked)` on stderr, unless `-q`. With `--warn
  "problems":[{"var":"PORT","type":"port","kind":"invalid","message":"\"80800\" out of range 1..65535"},
              {"var":"FOO","kind":"duplicate","message":"duplicate key","source":".env","line":7}]}
 ```
-`kind` is one of `missing invalid duplicate bad-key file-conflict file-unreadable`. Schema/usage errors (exit 2) are plain text on stderr in both formats.
+`kind` is one of `missing invalid duplicate bad-key file-conflict file-unreadable` (NUL content counts as `file-unreadable`). Schema/usage errors (exit 2) are plain text on stderr in both formats.
 
 ## 13. `envgate init`
 
