@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/edgars/envbouncer/internal/check"
@@ -18,7 +19,9 @@ var version = "dev" // set with -ldflags "-X main.version=…"
 type options struct {
 	schema, envFile, format       string
 	resolveFiles, warnOnly, quiet bool
+	normalize                     bool
 	rules                         []string
+	cmd                           []string // nil = no exec
 }
 
 func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
@@ -44,6 +47,9 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		fmt.Fprintf(stderr, "envbouncer: %v\n", err)
 		return 2
+	}
+	if o.cmd != nil {
+		return execMode(o, stderr)
 	}
 	_, code := validate(o, stdout, stderr)
 	return code
@@ -71,6 +77,14 @@ func parseCheck(args []string, stderr io.Writer) (options, error) {
 	if err != nil {
 		return o, err
 	}
+	// Everything after the first "--" is the command, verbatim.
+	if i := slices.Index(args, "--"); i >= 0 {
+		o.cmd = slices.Clone(args[i+1:])
+		args = args[:i]
+		if len(o.cmd) == 0 {
+			return o, errors.New("-- needs a command")
+		}
+	}
 	fs := flag.NewFlagSet("envbouncer", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	def := os.Getenv("ENVBOUNCER_SCHEMA")
@@ -79,6 +93,7 @@ func parseCheck(args []string, stderr io.Writer) (options, error) {
 	fs.StringVar(&o.envFile, "env-file", "", "validate this .env file instead of the process environment")
 	fs.BoolVar(&o.resolveFiles, "resolve-files", resolve, "resolve NAME_FILE vars (default $ENVBOUNCER_RESOLVE_FILES)")
 	fs.BoolVar(&o.warnOnly, "warn-only", warn, "report problems but exit 0 (default $ENVBOUNCER_WARN_ONLY)")
+	fs.BoolVar(&o.normalize, "normalize", false, "with -- CMD: pass normalized bool/enum values to the command")
 	fs.StringVar(&o.format, "format", "text", "output format: text or json")
 	fs.BoolVar(&o.quiet, "q", false, "no output on success")
 	fs.BoolVar(&o.quiet, "quiet", false, "same as -q")
@@ -100,6 +115,12 @@ func parseCheck(args []string, stderr io.Writer) (options, error) {
 	}
 	if o.format != "text" && o.format != "json" {
 		return o, fmt.Errorf("--format: must be text or json, got %q", o.format)
+	}
+	if o.cmd != nil && o.envFile != "" {
+		return o, errors.New("--env-file cannot be used with -- CMD")
+	}
+	if o.cmd == nil && o.normalize {
+		return o, errors.New("--normalize requires -- CMD")
 	}
 	return o, nil
 }
@@ -165,7 +186,7 @@ func validate(o options, jsonOut, stderr io.Writer) (check.Result, int) {
 		}
 	}
 
-	res := check.Run(rules, env, check.Options{ResolveFiles: o.resolveFiles})
+	res := check.Run(rules, env, check.Options{ResolveFiles: o.resolveFiles, Normalize: o.normalize})
 	problems = append(problems, res.Problems...)
 	rep := check.Report{OK: len(problems) == 0, WarnOnly: o.warnOnly, Checked: res.Checked, Problems: problems}
 	if !(o.quiet && rep.OK) {
