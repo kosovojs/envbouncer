@@ -1,8 +1,8 @@
 package main
 
 import (
-	"github.com/edgars/envbouncer/internal/check"
-	"github.com/edgars/envbouncer/internal/dotenv"
+	"github.com/kosovojs/envbouncer/internal/check"
+	"github.com/kosovojs/envbouncer/internal/dotenv"
 	"os"
 	"path/filepath"
 	"strings"

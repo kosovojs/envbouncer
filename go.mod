@@ -1,4 +1,4 @@
-module github.com/edgars/envbouncer
+module github.com/kosovojs/envbouncer
 
 go 1.26
 

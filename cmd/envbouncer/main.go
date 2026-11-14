@@ -9,9 +9,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/edgars/envbouncer/internal/check"
-	"github.com/edgars/envbouncer/internal/dotenv"
-	"github.com/edgars/envbouncer/internal/schema"
+	"github.com/kosovojs/envbouncer/internal/check"
+	"github.com/kosovojs/envbouncer/internal/dotenv"
+	"github.com/kosovojs/envbouncer/internal/schema"
 )
 
 const usage = `usage:

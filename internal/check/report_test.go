@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edgars/envbouncer/internal/schema"
+	"github.com/kosovojs/envbouncer/internal/schema"
 )
 
 func rule(t *testing.T, s string) *schema.Rule {

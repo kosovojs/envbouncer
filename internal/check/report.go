@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/edgars/envbouncer/internal/schema"
+	"github.com/kosovojs/envbouncer/internal/schema"
 )
 
 const (

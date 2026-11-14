@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edgars/envbouncer/internal/schema"
+	"github.com/kosovojs/envbouncer/internal/schema"
 )
 
 func TestInitFromFile(t *testing.T) {

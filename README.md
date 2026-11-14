@@ -5,7 +5,7 @@ A single static Go binary that checks environment variables against rules and fa
 An app started with `PORT=banana`, `DATABASE_URL=` or a short `API_KEY` usually fails deep inside its runtime, far from the cause. envbouncer moves that failure to second zero and prints one report that lists every problem. Secret values are never printed.
 
 ```sh
-go install github.com/edgars/envbouncer/cmd/envbouncer@latest
+go install github.com/kosovojs/envbouncer/cmd/envbouncer@latest
 PORT=80 envbouncer 'PORT: port(min=1024)' 'DATABASE_URL: postgres-url(db)'
 envbouncer 'PORT: port(min=1024)' -- ./server    # validate, then exec ./server
 ```
@@ -23,7 +23,7 @@ invalid
 
 ```dockerfile
 FROM golang:1.26 AS envbouncer
-RUN CGO_ENABLED=0 go install -trimpath -ldflags="-s -w" github.com/edgars/envbouncer/cmd/envbouncer@latest \
+RUN CGO_ENABLED=0 go install -trimpath -ldflags="-s -w" github.com/kosovojs/envbouncer/cmd/envbouncer@latest \
  && cp /go/bin/envbouncer /envbouncer
 
 FROM gcr.io/distroless/static:nonroot
@@ -49,7 +49,7 @@ Add `-q` to the entrypoint to drop the `envbouncer: ok (N vars checked)` line fr
 ## Install and build
 
 ```sh
-go install github.com/edgars/envbouncer/cmd/envbouncer@latest
+go install github.com/kosovojs/envbouncer/cmd/envbouncer@latest
 ```
 
 Static release builds (there is no Makefile). Run this for each of `linux/amd64`, `linux/arm64`, `darwin/amd64` and `darwin/arm64`:
@@ -60,7 +60,7 @@ CGO_ENABLED=0 GOOS=<os> GOARCH=<arch> go build -trimpath \
   -o dist/envbouncer-<os>-<arch> ./cmd/envbouncer
 ```
 
-The only dependency outside the standard library is `go.yaml.in/yaml/v3`. The module path `github.com/edgars/envbouncer` is a placeholder until the project is published, so the `go install` lines above will not resolve before then.
+The only dependency outside the standard library is `go.yaml.in/yaml/v3`.
 
 ## CLI
 

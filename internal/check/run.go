@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/edgars/envbouncer/internal/schema"
+	"github.com/kosovojs/envbouncer/internal/schema"
 )
 
 type Options struct{ ResolveFiles, Normalize bool }

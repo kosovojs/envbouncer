@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Go 1.26 (`go 1.26` in `go.mod`; go1.26.10 installed). Module `github.com/edgars/envbouncer`. Binary `envbouncer`, `main` in `cmd/envbouncer`. Library code only under `internal/`.
+- Go 1.26 (`go 1.26` in `go.mod`; go1.26.10 installed). Module `github.com/kosovojs/envbouncer`. Binary `envbouncer`, `main` in `cmd/envbouncer`. Library code only under `internal/`.
 - Packages are fixed: `internal/schema`, `internal/dotenv`, `internal/check`, `cmd/envbouncer` (package `main`). Create or modify only the files your task lists.
 - Dependencies: stdlib plus `go.yaml.in/yaml/v3`, used through `yaml.Node` (key order, duplicate detection). CLI uses stdlib `flag`. Tests use stdlib `testing` with table tests. No testify and no golden-file frameworks (golden strings go inline).
 - Ponytail: write the minimum code that meets the spec. No interfaces with one implementation, no exported names beyond the Interfaces blocks, no helpers "for later". Mark deliberate simplifications with a `// ponytail:` comment.
@@ -83,7 +83,7 @@ func ParseExpr(s string) (Expr, error)
 
 - [ ] **Step 1: Scaffold the module**
 
-Run: `go mod init github.com/edgars/envbouncer && go mod edit -go=1.26`, and write `.gitignore`.
+Run: `go mod init github.com/kosovojs/envbouncer && go mod edit -go=1.26`, and write `.gitignore`.
 
 - [ ] **Step 2: Write the failing tests**
 
@@ -1785,7 +1785,7 @@ Spec §5.2 (shipped `envbouncer.schema.json`), §11 (Dockerfile, tini), §14.
 
 **README.md**, short sections:
 - What it is and why (spec §1).
-- Install/build: `go install github.com/edgars/envbouncer/cmd/envbouncer@latest`. Static release builds: `CGO_ENABLED=0 GOOS=<os> GOARCH=<arch> go build -trimpath -ldflags "-s -w -X main.version=$(git describe --tags --always)" -o dist/envbouncer-<os>-<arch> ./cmd/envbouncer` for linux/amd64, linux/arm64, darwin/amd64, darwin/arm64 **[plan call: no Makefile]**.
+- Install/build: `go install github.com/kosovojs/envbouncer/cmd/envbouncer@latest`. Static release builds: `CGO_ENABLED=0 GOOS=<os> GOARCH=<arch> go build -trimpath -ldflags "-s -w -X main.version=$(git describe --tags --always)" -o dist/envbouncer-<os>-<arch> ./cmd/envbouncer` for linux/amd64, linux/arm64, darwin/amd64, darwin/arm64 **[plan call: no Makefile]**.
 - CLI synopsis, the flags/env vars table and the exit-code table (spec §4).
 - Rule syntax with the spec §5.1 examples; the schema file example (§5.2) with a `$schema: ./envbouncer.schema.json` note; the types table (§6.2).
 - Secrets (§7), `*_FILE` (§8), `--normalize` (§9), `.env` semantics in brief (§10), `init` (§13), output examples (§12).
@@ -1794,7 +1794,7 @@ Spec §5.2 (shipped `envbouncer.schema.json`), §11 (Dockerfile, tini), §14.
 
 ```dockerfile
 FROM golang:1.26 AS envbouncer
-RUN CGO_ENABLED=0 go install -trimpath -ldflags="-s -w" github.com/edgars/envbouncer/cmd/envbouncer@latest \
+RUN CGO_ENABLED=0 go install -trimpath -ldflags="-s -w" github.com/kosovojs/envbouncer/cmd/envbouncer@latest \
  && cp /go/bin/envbouncer /envbouncer
 
 FROM gcr.io/distroless/static
@@ -1852,7 +1852,7 @@ Run:
 go test ./... && go vet ./... && test -z "$(gofmt -l .)" && go mod tidy && git diff --exit-code go.mod go.sum \
  && for t in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64; do \
       CGO_ENABLED=0 GOOS=${t%/*} GOARCH=${t#*/} go build -o /dev/null ./cmd/envbouncer || exit 1; done \
- && go list -deps -f '{{if not .Standard}}{{.ImportPath}}{{end}}' ./... | rg -v '^(github.com/edgars/envbouncer|$)'
+ && go list -deps -f '{{if not .Standard}}{{.ImportPath}}{{end}}' ./... | rg -v '^(github.com/kosovojs/envbouncer|$)'
 ```
 Expected: everything passes, and the last command prints only `go.yaml.in/yaml/v3` (direct imports; `go list -m all` would also show yaml's test-only `gopkg.in/check.v1`, which spec §14 does not forbid).
 

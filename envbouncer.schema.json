@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/edgars/envbouncer/envbouncer.schema.json",
+  "$id": "https://github.com/kosovojs/envbouncer/envbouncer.schema.json",
   "title": "envbouncer schema file",
   "description": "Maps environment variable names (optional '?' suffix) to rules. A rule is an inline type expression string or an object. Options are checked loosely here; envbouncer reports the precise error.",
   "type": "object",

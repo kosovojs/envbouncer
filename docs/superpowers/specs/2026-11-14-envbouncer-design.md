@@ -329,4 +329,4 @@ Drafts a schema from values. **Values are never written**, only types.
 
 ## 16. Left to the builder
 
-Package layout, YAML library choice, test organization (table tests per type, parser tests, golden output tests, an exec test that runs the built binary against `/bin/sh -c`), module path (placeholder `github.com/edgars/envbouncer`), release tooling (out of scope for v1), and the wording of error messages within the §12 shape.
+Package layout, YAML library choice, test organization (table tests per type, parser tests, golden output tests, an exec test that runs the built binary against `/bin/sh -c`), module path (placeholder `github.com/kosovojs/envbouncer`), release tooling (out of scope for v1), and the wording of error messages within the §12 shape.
