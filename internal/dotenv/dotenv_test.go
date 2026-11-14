@@ -2,6 +2,7 @@ package dotenv
 
 import (
 	"errors"
+	"fmt"
 	"reflect"
 	"sort"
 	"strings"
@@ -37,6 +38,9 @@ func TestParse(t *testing.T) {
 		{`A=ab"c`, []Entry{{"A", `ab"c`, 1}}},
 		{"A=1\r\nB=\"x\r\ny\"\r\n", []Entry{{"A", "1", 1}, {"B", "x\ny", 2}}},
 		{"\ufeffA=1", []Entry{{"A", "1", 1}}},
+		{"export\tKEY=v", []Entry{{"KEY", "v", 1}}},
+		{"A=#x", []Entry{{"A", "#x", 1}}},
+		{"A=\u00a0x\u00a0", []Entry{{"A", "\u00a0x\u00a0", 1}}},
 		{"A=x\nA=y", []Entry{{"A", "x", 1}, {"A", "y", 2}}},
 	}
 	for _, tt := range tests {
@@ -71,6 +75,7 @@ func TestParseErrors(t *testing.T) {
 		{"A=${B:?err}", 1, "unsupported expansion form"}, {"A=${B:+x}", 1, "unsupported expansion form"},
 		{"A=${B?}", 1, "unsupported expansion form"},
 		{"A=${A:-${B}}", 1, "nested expansion in default"}, {"A=${A:-$B}", 1, "nested expansion in default"},
+		{"A=\"${B:-x\"\nC=1}\"\nD=2", 1, `unterminated "${"`},
 		{"A=${}", 1, "invalid variable name in expansion"}, {"A=${1B}", 1, "invalid variable name in expansion"},
 	}
 	for _, tt := range tests {
@@ -89,5 +94,25 @@ func TestParseErrorsNoContent(t *testing.T) {
 		if err == nil || strings.Contains(err.Error(), m) {
 			t.Errorf("%q: %v", in, err)
 		}
+	}
+}
+
+func TestParseExpansionBomb(t *testing.T) {
+	in := "A0=" + strings.Repeat("x", 10) + "\n"
+	for n := 1; n <= 10; n++ {
+		in += fmt.Sprintf("A%d=%s\n", n, strings.Repeat(fmt.Sprintf("$A%d", n-1), 10))
+	}
+	_, _, err := Parse([]byte(in))
+	var pe *ParseError
+	if !errors.As(err, &pe) || pe.Msg != "expanded value too large" || pe.Line < 2 {
+		t.Errorf("err = %v", err)
+	}
+	// total cap: many values each under the per-value cap
+	in = "A=" + strings.Repeat("x", 1<<19) + "\n"
+	for i := 0; i < 40; i++ {
+		in += fmt.Sprintf("B%d=$A$A\n", i)
+	}
+	if _, _, err := Parse([]byte(in)); !errors.As(err, &pe) || pe.Msg != "expanded value too large" {
+		t.Errorf("total cap: err = %v", err)
 	}
 }

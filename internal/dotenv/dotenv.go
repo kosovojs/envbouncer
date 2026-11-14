@@ -26,6 +26,12 @@ type ParseError struct {
 
 func (e *ParseError) Error() string { return fmt.Sprintf("line %d: %s", e.Line, e.Msg) }
 
+const (
+	maxValue    = 1 << 20
+	maxTotal    = 16 << 20
+	errTooLarge = "expanded value too large"
+)
+
 func isStart(c byte) bool { return c == '_' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' }
 func isName(c byte) bool  { return isStart(c) || c >= '0' && c <= '9' }
 
@@ -41,7 +47,7 @@ func nameRun(s string, i int) int {
 }
 
 // expand handles the '$' at s[i]; returns the text, the next index and an error message.
-func expand(s string, i int, vars map[string]string) (string, int, string) {
+func expand(s string, i int, vars map[string]string, dq bool) (string, int, string) {
 	if i+1 >= len(s) {
 		return "$", i + 1, ""
 	}
@@ -76,7 +82,16 @@ func expand(s string, i int, vars map[string]string) (string, int, string) {
 	if s[d] != '-' {
 		return "", 0, "unsupported expansion form"
 	}
-	end := strings.IndexByte(s[d+1:], '}')
+	end := -1
+	for k := d + 1; k < len(s); k++ {
+		if s[k] == '}' {
+			end = k - d - 1
+			break
+		}
+		if dq && (s[k] == '"' || s[k] == '\n') {
+			break
+		}
+	}
 	if end < 0 {
 		return "", 0, `unterminated "${"`
 	}
@@ -102,9 +117,12 @@ func expandAll(s string, vars map[string]string) (string, string) {
 			i++
 			continue
 		}
-		v, n, msg := expand(s, i, vars)
+		v, n, msg := expand(s, i, vars, false)
 		if msg != "" {
 			return "", msg
+		}
+		if b.Len()+len(v) > maxValue {
+			return "", errTooLarge
 		}
 		b.WriteString(v)
 		i = n
@@ -120,6 +138,7 @@ func Parse(data []byte) ([]Entry, []Finding, error) {
 	var entries []Entry
 	var findings []Finding
 	line := 1
+	total := 0
 	for i := 0; i < len(s); {
 		start := line
 		end := len(s)
@@ -136,9 +155,9 @@ func Parse(data []byte) ([]Entry, []Finding, error) {
 		if eq < 0 {
 			return fail(`missing "="`)
 		}
-		key := strings.TrimSpace(t[:eq])
+		key := strings.Trim(t[:eq], " \t")
 		if len(key) > 6 && key[:6] == "export" && (key[6] == ' ' || key[6] == '\t') {
-			key = strings.TrimSpace(key[6:])
+			key = strings.Trim(key[6:], " \t")
 		}
 		vstart := end - len(t) + eq + 1
 		p := vstart
@@ -161,19 +180,30 @@ func Parse(data []byte) ([]Entry, []Finding, error) {
 				switch s[j] {
 				case '\\':
 					j++
-					esc := map[byte]string{'n': "\n", 'r': "\r", 't': "\t", '"': `"`, '\\': `\`, '$': "$"}
-					r, ok := "", false
+					var r string
 					if j < len(s) {
-						r, ok = esc[s[j]]
+						switch s[j] {
+						case 'n':
+							r = "\n"
+						case 'r':
+							r = "\r"
+						case 't':
+							r = "\t"
+						case '"', '\\', '$':
+							r = s[j : j+1]
+						}
 					}
-					if !ok {
+					if r == "" {
 						return fail("unknown escape sequence")
 					}
 					b.WriteString(r)
 				case '$':
-					v, n, m := expand(s, j, vars)
+					v, n, m := expand(s, j, vars, true)
 					if m != "" {
 						return fail(m)
+					}
+					if b.Len()+len(v) > maxValue {
+						return fail(errTooLarge)
 					}
 					b.WriteString(v)
 					j = n - 1
@@ -193,7 +223,7 @@ func Parse(data []byte) ([]Entry, []Finding, error) {
 					break
 				}
 			}
-			if val, msg = expandAll(strings.TrimSpace(raw), vars); msg != "" {
+			if val, msg = expandAll(strings.Trim(raw, " \t"), vars); msg != "" {
 				return fail(msg)
 			}
 		}
@@ -210,6 +240,10 @@ func Parse(data []byte) ([]Entry, []Finding, error) {
 		if key == "" || !isStart(key[0]) || nameRun(key, 0) != len(key) {
 			findings = append(findings, Finding{key, start, "bad-key"})
 		} else {
+			total += len(val)
+			if len(val) > maxValue || total > maxTotal {
+				return fail(errTooLarge)
+			}
 			entries = append(entries, Entry{key, val, start})
 			vars[key] = val
 		}
