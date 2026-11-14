@@ -28,7 +28,7 @@ func execMode(o options, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "envbouncer: %s: not executable\n", name)
 		return 126
 	case err != nil:
-		fmt.Fprintf(stderr, "envbouncer: %s: not found\n", name)
+		fmt.Fprintf(stderr, "envbouncer: %s: not found in PATH (or not executable)\n", name)
 		return 127
 	}
 	// As PID 1 there is no default signal action, so a blocked validation would ignore TERM/INT.
@@ -42,11 +42,9 @@ func execMode(o options, stderr io.Writer) int {
 	}
 	env := childEnv(os.Environ(), res.Set, res.Unset)
 	signal.Reset()
-	if err := syscall.Exec(path, o.cmd, env); err != nil {
-		fmt.Fprintf(stderr, "envbouncer: exec %s: %v\n", name, err)
-		return 126
-	}
-	return 0
+	err = syscall.Exec(path, o.cmd, env) // returns only on error
+	fmt.Fprintf(stderr, "envbouncer: exec %s: %v\n", name, err)
+	return 126
 }
 
 // childEnv drops ENVBOUNCER_* and unset names, replaces set names in place, appends the rest sorted.
@@ -66,6 +64,9 @@ func childEnv(environ []string, set map[string]string, unset []string) []string 
 		out = append(out, kv)
 	}
 	for _, k := range slices.Sorted(maps.Keys(left)) {
+		if strings.HasPrefix(k, "ENVBOUNCER_") {
+			continue
+		}
 		out = append(out, k+"="+left[k])
 	}
 	return out
