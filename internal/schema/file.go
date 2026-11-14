@@ -146,6 +146,7 @@ func (l *loader) rule(v *yaml.Node, optional bool) (*Rule, error) {
 func (l *loader) object(m *yaml.Node, top bool) (e Expr, req *bool, err error) {
 	seen := map[string]bool{}
 	hasType := false
+	var valuesNode *yaml.Node
 	for i := 0; i < len(m.Content); i += 2 {
 		k, v := m.Content[i], m.Content[i+1]
 		if k.Kind != yaml.ScalarNode {
@@ -172,6 +173,7 @@ func (l *loader) object(m *yaml.Node, top bool) (e Expr, req *bool, err error) {
 			if v.Kind != yaml.SequenceNode {
 				return e, nil, l.errf(v, `"values" must be a list`)
 			}
+			valuesNode = k
 			for _, c := range v.Content {
 				if c.Kind != yaml.ScalarNode {
 					return e, nil, l.errf(c, `"values" members must be strings`)
@@ -201,6 +203,9 @@ func (l *loader) object(m *yaml.Node, top bool) (e Expr, req *bool, err error) {
 	}
 	if !hasType {
 		return e, nil, l.errf(m, `missing "type"`)
+	}
+	if valuesNode != nil && e.Type != "enum" { // not caught by Build when the list is empty
+		return e, nil, l.errf(valuesNode, "unknown option \"values\" for type %s", e.Type)
 	}
 	return e, req, nil
 }
