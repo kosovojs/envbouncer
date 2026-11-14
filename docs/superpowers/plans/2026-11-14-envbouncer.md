@@ -24,16 +24,17 @@
 - Secret name words (case-insensitive, `_`-separated): `password passwd pass pwd secret token key apikey credential credentials auth private salt`.
 - Exec mode is unix-only: `//go:build unix` and `//go:build !unix` files. `check` must compile on windows.
 - Static builds: `CGO_ENABLED=0` for linux/amd64, linux/arm64, darwin/amd64, darwin/arm64.
-- Every commit: `gofmt -l .` prints nothing, and `go vet ./...` and `go test ./...` pass. Commit with `git commit -m "<type>: <subject>" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"`.
+- Every commit: `gofmt -l .` prints nothing, and `go vet ./...` and `go test ./...` pass. Test code below is pasted compactly in places (one-line `if`, `a; b`): run `gofmt -w` on it before committing. Commit with `git commit -m "<type>: <subject>" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"`.
 - **[plan call]** marks a decision the spec left open. Implement it as written.
 
 ## Review Focus
 
 1. `.env` and process-env values containing `#` without whitespace before it, or `=` (`PASS=abc#123`, `URL=http://h/#f`, `TOKEN=YWJj==`): kept verbatim. Tests: Task 4 `TestParse` rows, Task 7 `TestCheckValueWithEquals`.
 2. `.env` files edited on Windows (CRLF line endings, UTF-8 BOM): parsed exactly like LF files, with no `\r` in values. Tests: Task 4 `TestParse` rows.
-3. A credentialed URL in a var whose type is not a URL type (`DSN: string(min=99)` = `postgres://u:pw@h/db`) fails validation: the password is still masked **[plan call]**. Test: Task 5 `TestDescribe` row.
+3. A credentialed URL in a var whose type is not a URL type (`DSN: string(min=99)` = `postgres://u:pw@h/db`) fails validation: the password is still masked. If the URL does not parse (`postgres://u:pw@h:bad/db`), the value is hidden entirely, for any type (spec §7) **[plan call]**. Tests: Task 5 `TestDescribe` rows, Task 7 `TestCheckNeverLeaksSecrets`.
 4. Long or multibyte values in messages: cut at 60 runes (never mid-rune), control characters escaped. Tests: Task 5 `TestDescribe` rows.
 5. Flags written after inline rules (`envbouncer 'PORT: port' -q`), which is easy to do when editing a Dockerfile `CMD`: still parsed as flags **[plan call]**. Test: Task 7 `TestCheckFlagsAfterRules`.
+6. Rejected or hidden by design: `-q` on success prints nothing in either format; durations need a unit (`0`, `-0`, `+0` are rejected, also as `min`/`max`); YAML anchors and aliases are schema errors; a var's `default` is shown in invalid-value messages and JSON but never for secret vars. Tests: Task 7 `TestCheckOK`, Task 2 `TestValidate`/`TestBuildErrors`, Task 3 `TestLoadFileErrors`, Task 6 `TestRunMissingEmpty`.
 
 ---
 
@@ -74,7 +75,7 @@ func ParseExpr(s string) (Expr, error)
 ```
 
 **Grammar rules to implement:**
-- `NAME` is `[A-Za-z_][A-Za-z0-9_]*`, followed by an optional `?`, then `:` right away (no whitespace before `:`), then any whitespace, then the typeexpr. ParseExpr trims whitespace around the whole typeexpr.
+- `NAME` is `[A-Za-z_][A-Za-z0-9_]*`, followed by an optional `?`, then `:` right away (no whitespace before `:`), then any whitespace, then the typeexpr. ParseExpr trims whitespace around the whole typeexpr. Implement the NAME check as an unexported `validName(s string) bool` in `parse.go`; Task 3 reuses it.
 - `TYPE` and `IDENT` are `[a-z][a-zA-Z0-9-]*`. No whitespace is allowed between `TYPE` and `(`. Only whitespace may follow the closing `)`.
 - Args are split on `,` at depth 0, and each arg's surrounding whitespace is trimmed. An arg that starts with `IDENT=` has a `Key`, and the rest of the arg is its value. A value that starts with `'` or `"` runs literally to the next quote of the same kind. There are no escapes, and only whitespace may follow before `,` or `)`. A value that starts with `TYPE(` is a nested `Expr` in `Sub`. Anything else is bare: the text up to `,` or `)`, trimmed. It may contain `=` and inner spaces, but a `(`, `'` or `"` inside it is an error.
 - **[plan call]** An empty arg (`enum(a,,b)`, `enum(a,)`) and an unquoted empty value (`min=`) are errors. Use `''` for an empty value.
@@ -193,7 +194,7 @@ type Rule struct {
 	Name       string
 	Type       string   // as written: "port", "postgres-url", …
 	Optional   bool     // '?', required: false, or default set
-	Default    *string  // documentation only; never injected or validated [plan call]
+	Default    *string  // never injected or validated; shown in invalid-value messages of non-secret vars (Task 6)
 	Secret     *bool    // nil = detect by name (Task 5)
 	AllowEmpty bool
 	Desc       string
@@ -239,7 +240,7 @@ func ParseBool(s string) (val, ok bool)  // case-insensitive true/false/1/0/yes/
 | `amqp-url` | `schemes`, `host` | Schemes `amqp`, `amqps` |
 | `email`, `host`, `json` | none | |
 | `ip` | `version` (4 or 6) | |
-| `duration` | `min` `max` (`time.ParseDuration`) | |
+| `duration` | `min` `max` (`time.ParseDuration`; a unit is required, so `0`, `-0`, `+0` are rejected, bounds included) | |
 | `uuid` | `version` (1..8) | |
 | `list` | `of` (type), `sep` (non-empty string), `min` `max` (int ≥ 0) | Of = `string`, Sep = `,` |
 | `path` | `exists` (bool), `kind` (`file` or `dir`; sets Exists) | |
@@ -264,11 +265,11 @@ func ParseBool(s string) (val, ok bool)  // case-insensitive true/false/1/0/yes/
 | email | `not an email address` (`mail.ParseAddress` fails, or `Name != ""`, or `Address != v`) |
 | host | `not a hostname or IP address` (RFC 1123: labels `[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?` joined by `.`, ≤ 253 chars, no trailing dot; or `netip.ParseAddr` succeeds) |
 | ip | `not an IP address`, `not an IPv4 address`, `not an IPv6 address` |
-| duration | `not a duration (unit required, e.g. 30s)`, range printed with `time.Duration.String()` |
+| duration | `not a duration (unit required, e.g. 30s)` (also for `0`, `-0`, `+0`), range printed with `time.Duration.String()` |
 | uuid | `not a UUID` (canonical 8-4-4-4-12 hex, any case), `not a version N UUID` (hex digit at index 14) |
 | json | `not valid JSON` |
 | list | `element #N: empty`, `element #N: <element message>` (1-based **[plan call]**), `element count out of range A..B` |
-| path | `empty path`, `does not exist`, `not a file`, `not a directory` |
+| path | `does not exist`, `not a file`, `not a directory` |
 
 - [ ] **Step 1: Write the failing tests** (`rule_test.go`)
 
@@ -343,6 +344,9 @@ func TestBuildErrors(t *testing.T) {
 		{"X: list(sep='')", "sep"},
 		{"X: url(schemes=http||https)", "schemes"},
 		{"X: duration(min=30)", "min"},
+		{"X: duration(min=0)", "min"},
+		{"X: duration(max=-0)", "max"},
+		{"X: duration(max=+0)", "max"},
 		{"X: string(desc=port(1))", "desc"},
 	}
 	for _, tt := range tests {
@@ -403,6 +407,10 @@ func TestValidate(t *testing.T) {
 		{"X: ip(version=4)", "::1", "not an IPv4 address"}, {"X: ip(version=6)", "1.2.3.4", "not an IPv6 address"},
 		{"X: duration", "30s", ""}, {"X: duration", "1h30m", ""}, {"X: duration", "-5m", ""},
 		{"X: duration", "30", "not a duration (unit required, e.g. 30s)"},
+		{"X: duration", "0", "not a duration (unit required, e.g. 30s)"},
+		{"X: duration", "-0", "not a duration (unit required, e.g. 30s)"},
+		{"X: duration", "+0", "not a duration (unit required, e.g. 30s)"},
+		{"X: duration", "0s", ""},
 		{"X: duration(min=1s, max=1m)", "2m", "out of range 1s..1m0s"},
 		{"X: uuid", "123e4567-e89b-12d3-a456-426614174000", ""}, {"X: uuid", "123E4567-E89B-12D3-A456-426614174000", ""},
 		{"X: uuid", "123e4567e89b12d3a456426614174000", "not a UUID"},
@@ -476,7 +484,7 @@ Expected: FAIL (`undefined: Build`).
 
 - [ ] **Step 4: Implement `Build` in `rule.go` and `Validate`/`ParseBool` in `validate.go`**
 
-One table (`types`) drives the allowed options and preset defaults. `Validate` switches on `r.Type`. The url-family types share one code path, and list elements call `r.Of.Validate`.
+One table (`types`) drives the allowed options and preset defaults. `Validate` switches on `r.Type`. The url-family types share one code path, and list elements call `r.Of.Validate`. Duration values and `min`/`max` bounds go through one unexported `parseDuration(s string) (time.Duration, bool)` that rejects a unitless string (`0`, `-0`, `+0`, `30`) before calling `time.ParseDuration`.
 
 - [ ] **Step 5: Run the tests to verify they pass**
 
@@ -499,7 +507,8 @@ Spec §5.2, §4 (inline replaces file rule), §5.1 duplicates.
 **Files:**
 - Create: `internal/schema/file.go`
 - Test: `internal/schema/file_test.go`
-- Modify: `go.mod`, `go.sum` (`go get go.yaml.in/yaml/v3`)
+- Modify: `go.mod` (`go get go.yaml.in/yaml/v3`)
+- Create: `go.sum` (written by `go get`)
 
 **Interfaces:**
 - Consumes: `ParseRule`, `ParseExpr`, `Build`, `Expr`, `Arg`, `Rule` (Tasks 1–2).
@@ -511,9 +520,9 @@ func Merge(file, inline []*Rule) []*Rule         // file order; an inline rule r
 ```
 
 **Loader rules:**
-- `yaml.Unmarshal` into a `yaml.Node`. An empty document gives zero rules. The top level must be a mapping. Follow aliases (`n.Kind == yaml.AliasNode` → `n.Alias`) **[plan call]**. Decoding into a `yaml.Node` does **not** reject duplicate keys, so check for them yourself at every mapping level.
-- Keys starting with `$` are skipped. Every other key must match `^[A-Za-z_][A-Za-z0-9_]*\??$`. The same var twice after stripping `?` is an error.
-- A scalar value goes through `ParseExpr` then `Build`. A null or empty value is an error (`empty rule`). A mapping value is the object form, converted to an `Expr`:
+- `yaml.Unmarshal` into a `yaml.Node`. An empty document gives zero rules. The top level must be a mapping. Reject YAML anchors and aliases anywhere in the document, `$` keys included (a node with `Anchor != ""` or `Kind == yaml.AliasNode`): `<path>:<line>: YAML anchors and aliases are not supported` **[plan call]**. This also rules out alias cycles. Decoding into a `yaml.Node` does **not** reject duplicate keys, so check for them yourself at every mapping level.
+- Keys starting with `$` are skipped. Every other key must match `^[A-Za-z_][A-Za-z0-9_]*\??$` (reuse Task 1's `validName` for the name part). The same var twice after stripping `?` is an error.
+- A scalar value goes through `ParseExpr` then `Build`. A null or empty value is an error (`empty rule`). A sequence value is an error: `NAME: rule must be a string or object`. A mapping value is the object form, converted to an `Expr`:
   - `type`: required **[plan call]**, scalar → `Expr.Type`.
   - `required` (top level only): `true` or `false`. `false` → optional. `?` together with `required: true` → error. `required: true` together with `default` → error.
   - `values`: a sequence of scalars → positional args with `Quoted: true`, so a member named `ci` stays a member.
@@ -591,7 +600,9 @@ func TestLoadFileErrors(t *testing.T) {
 		{"X:\n  type: string\n  required: true\n  default: a\n", "default"},
 		{"X:\n  type: string\n  required: maybe\n", "required"},
 		{"bad-name: port\n", "bad-name"},
-		{"X: [1]\n", "X"},
+		{"X: [1]\n", "X: rule must be a string or object"},
+		{"A: &a port\nB: *a\n", "YAML anchors and aliases are not supported"},
+		{"$defs: &d {type: port}\nX: string\n", "YAML anchors and aliases are not supported"},
 		{"X:\n  min: 1\n", `missing "type"`},
 		{"X:\n", "empty rule"},
 		{"X:\n  type: port\n  mn: 1\n", `unknown option "mn"`},
@@ -637,8 +648,8 @@ Expected: FAIL (`undefined: LoadFile`).
 
 - [ ] **Step 5: Run the tests to verify they pass**
 
-Run: `go test ./internal/schema/ && go mod tidy && git diff --exit-code go.mod`
-Expected: PASS, and `go.mod` lists only `go.yaml.in/yaml/v3`.
+Run: `go test ./internal/schema/ && go mod tidy && go list -m all`
+Expected: PASS, and `go list -m all` includes `go.yaml.in/yaml/v3`. No `git diff` check: Step 1's `go get` legitimately changed `go.mod` after Task 1 staged it.
 
 - [ ] **Step 6: Commit**
 
@@ -825,12 +836,13 @@ const (
 )
 
 type Problem struct {
-	Var     string `json:"var"`
-	Type    string `json:"type,omitempty"`
-	Kind    string `json:"kind"`
-	Message string `json:"message"`
-	Source  string `json:"source,omitempty"`
-	Line    int    `json:"line,omitempty"`
+	Var     string  `json:"var"`
+	Type    string  `json:"type,omitempty"`
+	Kind    string  `json:"kind"`
+	Message string  `json:"message"`
+	Default *string `json:"default,omitempty"` // invalid problems of non-secret vars that have a default
+	Source  string  `json:"source,omitempty"`
+	Line    int     `json:"line,omitempty"`
 }
 
 type Report struct {
@@ -852,8 +864,8 @@ func WriteJSON(w io.Writer, rep Report) error
 - `Describe`, in this order:
   1. secret → `value hidden (secret): ` + msg.
   2. `list` → msg only (list values are never printed).
-  3. `u, err := url.Parse(value)`. On error, for url-family types (`url postgres-url mysql-url redis-url amqp-url`) → `value hidden (unparseable URL)`.
-  4. If it parsed and `u.User` has a password, the shown value is `strings.Replace(u.Redacted(), ":xxxxx@", ":****@", 1)`. This applies to **any** type **[plan call]**.
+  3. `u, err := url.Parse(value)`. On error, if `strings.Contains(value, "://")`, for **any** type → `value hidden (unparseable URL)` (spec §7: a credentialed URL that won't parse can't be masked, so it is hidden whole) **[plan call]**. A parse error without `://` shows the value as usual.
+  4. If it parsed and `u.User` has a password, the shown value is `strings.Replace(u.Redacted(), ":xxxxx@", ":****@", 1)`. This applies to any type.
   5. Return `quote(shown) + " " + msg`. `quote` keeps the first 60 runes, applies `strconv.Quote`, and appends `…` if anything was cut.
 - Both writers sort a copy of `Problems` by group (missing; then invalid, file-conflict, file-unreadable; then duplicate, bad-key), then by `Var`, then by `Line`.
 - `WriteText` with no problems prints `envbouncer: ok (N vars checked)`, or `1 var checked`. With problems:
@@ -906,6 +918,7 @@ func TestDescribe(t *testing.T) {
 		{"DB: redis-url", false, "redis://:hunter2@cache", "m", `"redis://:****@cache" m`},
 		{"DB: postgres-url", false, "postgres://app:hunter2@db:bad/app", "unparseable URL", "value hidden (unparseable URL)"},
 		{"DSN: string(min=99)", false, "postgres://u:hunter2@h/db", "m", `"postgres://u:****@h/db" m`},
+		{"DSN: string(min=99)", false, "postgres://u:hunter2@h:bad/db", "m", "value hidden (unparseable URL)"},
 		{"P: list(of=port)", false, "80,99999", "element #2: out of range 1..65535", "element #2: out of range 1..65535"},
 		{"P: list(of=port)", true, "80,99999", "element #2: x", "value hidden (secret): element #2: x"},
 	}
@@ -979,6 +992,13 @@ func TestWriteJSON(t *testing.T) {
 	b.Reset()
 	WriteJSON(&b, Report{OK: true, Checked: 2})
 	if b.String() != `{"ok":true,"warnOnly":false,"checked":2,"problems":[]}`+"\n" { t.Errorf("got %s", b.String()) }
+	b.Reset()
+	five := "5"
+	WriteJSON(&b, Report{Checked: 1, Problems: []Problem{{Var: "N", Type: "int", Kind: KindInvalid, Message: `"x" not an integer (default: 5)`, Default: &five}}})
+	want = `{"ok":false,"warnOnly":false,"checked":1,"problems":[{"var":"N","type":"int","kind":"invalid","message":"\"x\" not an integer (default: 5)","default":"5"}]}` + "\n"
+	if b.String() != want {
+		t.Errorf("got %s", b.String())
+	}
 }
 ```
 
@@ -1034,9 +1054,9 @@ func Run(rules []*schema.Rule, env map[string]string, opt Options) Result
    - Read at most 1 MiB + 1 byte (`io.LimitReader`). Open/read error → `file-unreadable` `cannot read X_FILE "<path>"` (`%q`). More than 1 MiB → `file-unreadable` `X_FILE "<path>" is larger than 1 MiB`. Strip one trailing `\r\n` or `\n`. Content contains a NUL byte → `file-unreadable` `file contains NUL byte`. On any of these errors, go to the next rule.
    - On success: `v, present, fromFile = content, true, true`, set `Set[X] = content`, and append `X_FILE` to `Unset`.
 3. If `!present`, required vars get `missing` `not set`. If `v == "" && !r.AllowEmpty`, required vars get `missing` `empty` **[plan call]**. Optional vars produce no problem in either case. If `v == "" && r.AllowEmpty`, the var is valid and type checks are skipped.
-4. `msg := r.Validate(v)`. If it fails → `invalid` with `Describe(r, fromFile || IsSecret(r), v, msg)`. Values read from a `*_FILE` are always hidden **[plan call]**.
+4. `msg := r.Validate(v)`. If it fails → `invalid` with `secret := fromFile || IsSecret(r)` and `Describe(r, secret, v, msg)`. Values read from a `*_FILE` are always hidden **[plan call]**. If `r.Default != nil && !secret`, append ` (default: ` + `*r.Default` + `)` to the message and set `Problem.Default = r.Default` (spec §6.1; this replaces the earlier "default never printed" call). Only `invalid` problems get this, never `missing`. A secret var shows no default, in text or JSON.
 5. If `opt.Normalize` and the value is valid: for `bool` without strict, use `"true"`/`"false"` (`ParseBool`); for `enum` with CI, use the member as spelled in the schema. If the result differs from `env[X]`, or `fromFile` is set, store it in `Set[X]`.
-- Every problem has `Var: X`, `Type: r.Type`. When `r.Desc != ""`, append ` — ` + `r.Desc` to its message.
+- Every problem has `Var: X`, `Type: r.Type`. When `r.Desc != ""`, append ` — ` + `r.Desc` to its message (after any default suffix).
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -1049,9 +1069,11 @@ func rules(t *testing.T, s ...string) []*schema.Rule {
 }
 
 func TestRunMissingEmpty(t *testing.T) {
+	five := "5"
 	res := Run(rules(t, "U: string", "E: string", "OU?: string", "OE?: string(default=x)",
-		"AE: string(allowEmpty)", "AU: string(allowEmpty)", "P: port", "K: string(min=32, desc='Stripe key')", "API_KEY: string(min=32)"),
-		map[string]string{"E": "", "P": " 8080", "K": "short", "AE": "", "API_KEY": "sk_S3CR3T"}, Options{})
+		"AE: string(allowEmpty)", "AU: string(allowEmpty)", "P: port", "K: string(min=32, desc='Stripe key')", "API_KEY: string(min=32)",
+		"D: int(default=5)", "S_TOKEN: string(min=9, default=abc)"),
+		map[string]string{"E": "", "P": " 8080", "K": "short", "AE": "", "API_KEY": "sk_S3CR3T", "D": "x", "S_TOKEN": "short"}, Options{})
 	want := []Problem{
 		{Var: "U", Type: "string", Kind: KindMissing, Message: "not set"},
 		{Var: "E", Type: "string", Kind: KindMissing, Message: "empty"},
@@ -1059,8 +1081,10 @@ func TestRunMissingEmpty(t *testing.T) {
 		{Var: "P", Type: "port", Kind: KindInvalid, Message: `" 8080" not an integer`},
 		{Var: "K", Type: "string", Kind: KindInvalid, Message: `"short" shorter than 32 characters — Stripe key`},
 		{Var: "API_KEY", Type: "string", Kind: KindInvalid, Message: "value hidden (secret): shorter than 32 characters"},
+		{Var: "D", Type: "int", Kind: KindInvalid, Message: `"x" not an integer (default: 5)`, Default: &five},
+		{Var: "S_TOKEN", Type: "string", Kind: KindInvalid, Message: "value hidden (secret): shorter than 9 characters"},
 	}
-	if !reflect.DeepEqual(res.Problems, want) || res.Checked != 9 || len(res.Set) != 0 {
+	if !reflect.DeepEqual(res.Problems, want) || res.Checked != 11 || len(res.Set) != 0 {
 		t.Errorf("got %+v", res)
 	}
 }
@@ -1154,6 +1178,7 @@ Spec §4 (except `-- CMD`), §12 routing.
 
 **Files:**
 - Create: `cmd/envbouncer/main.go`
+- Create: `cmd/envbouncer/tty_linux.go` (`//go:build linux`), `cmd/envbouncer/tty_darwin.go` (`//go:build darwin`), `cmd/envbouncer/tty_other.go` (`//go:build !linux && !darwin`)
 - Test: `cmd/envbouncer/main_test.go`
 
 **Interfaces:**
@@ -1169,15 +1194,16 @@ type options struct {
 }
 
 func main()                                                 // os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
-func run(args []string, stdout, stderr io.Writer) int       // "check" → runCheck(args[1:]); "version" → "envbouncer <version>\n" on stdout, 0; else runCheck(args)
+func run(args []string, stdout, stderr io.Writer) int       // "check" → runCheck(args[1:]); "version" → "envbouncer <version>\n" on stdout, 0; else (including empty args, which must not index args[0]) runCheck(args)
 func runCheck(args []string, stdout, stderr io.Writer) int
-func parseCheck(args []string, stderr io.Writer) (options, error) // returns flag.ErrHelp for -h
+func parseCheck(args []string, stderr io.Writer) (options, error) // fs.SetOutput(io.Discard); for -h prints usage (fs.PrintDefaults) to stderr and returns flag.ErrHelp
 func validate(o options, jsonOut, stderr io.Writer) (check.Result, int) // 0, 1 or 2
 func envBool(name string) (bool, error)                     // unset or "" → false; else schema.ParseBool; invalid → error "NAME: not a boolean"
+func isTerminal(f *os.File) bool                            // real TTY check; tty_linux.go / tty_darwin.go (ioctl), tty_other.go returns false
 ```
 
 **Rules:**
-- `parseCheck`: `flag.NewFlagSet("envbouncer", flag.ContinueOnError)`. Flags: `s` and `schema` (one var, default `os.Getenv("ENVBOUNCER_SCHEMA")`), `env-file`, `resolve-files` (default `envBool("ENVBOUNCER_RESOLVE_FILES")`), `warn-only` (default `envBool("ENVBOUNCER_WARN_ONLY")`), `format` (default `text`; must be `text` or `json`), `q` and `quiet`. Flag values override the env defaults, and `--warn-only=false` beats `ENVBOUNCER_WARN_ONLY=1`.
+- `parseCheck`: `flag.NewFlagSet("envbouncer", flag.ContinueOnError)`. Flags: `s` and `schema` (one var, default `os.Getenv("ENVBOUNCER_SCHEMA")`), `env-file`, `resolve-files` (default `envBool("ENVBOUNCER_RESOLVE_FILES")`), `warn-only` (default `envBool("ENVBOUNCER_WARN_ONLY")`), `format` (default `text`; must be `text` or `json`), `q` and `quiet`. Flag values override the env defaults, and `--warn-only=false` beats `ENVBOUNCER_WARN_ONLY=1`. Call `fs.SetOutput(io.Discard)` so the flag package prints nothing itself: every parse error stays a single line (`flag provided but not defined: -nope`). Only for `-h`, print usage with `fs.PrintDefaults()` to stderr and return `flag.ErrHelp`.
 - **[plan call]** Flags and rules may be interleaved. Loop: `fs.Parse(rest)`, take `fs.Arg(0)` as a rule, continue with `fs.Args()[1:]`.
 - `validate`:
   1. `inline, err := schema.Inline(o.rules)`.
@@ -1186,7 +1212,7 @@ func envBool(name string) (bool, error)                     // unset or "" → f
   4. Env source: with `--env-file`, read the file (error → exit 2) and `dotenv.Parse` it. A ParseError → `envbouncer: <file>:<line>: <msg>`, exit 2. The env map takes the last value of each key. Findings become problems: `Var: Key`, `Kind: Finding.Kind`, `Message` `duplicate key` or `invalid key name`, `Source: o.envFile`, `Line`. Without `--env-file`, use `os.Environ()` split at the first `=` (`strings.Cut`).
   5. `res := check.Run(rules, env, check.Options{ResolveFiles: o.resolveFiles})`. Problems = findings + `res.Problems`.
   6. `rep := check.Report{OK: len(problems) == 0, WarnOnly: o.warnOnly, Checked: res.Checked, Problems: problems}`.
-  7. In json format, `WriteJSON(jsonOut, rep)` always runs, `-q` included **[plan call]**. In text format, `WriteText(stderr, rep, schemaPath, color)` runs unless `-q` is set and there are no problems. `color` is true when stderr is an `*os.File` with `ModeCharDevice` and `NO_COLOR` is not present (`os.LookupEnv`).
+  7. `-q` with no problems writes nothing, in either format (spec §4 "no output on success"; in exec mode this also keeps a JSON line out of the app's stderr). Otherwise json → `WriteJSON(jsonOut, rep)` (failures are always written), text → `WriteText(stderr, rep, schemaPath, color)`. `color` is true when stderr is an `*os.File`, `isTerminal(f)` is true and `NO_COLOR` is not present (`os.LookupEnv`). `isTerminal` is a real TTY check, not `ModeCharDevice` (`/dev/null` is a character device): `syscall.Syscall6(syscall.SYS_IOCTL, f.Fd(), syscall.TCGETS, uintptr(unsafe.Pointer(&syscall.Termios{})), 0, 0, 0)` in `tty_linux.go` (`TIOCGETA` in `tty_darwin.go`), true when the errno is 0; `tty_other.go` returns false. Stdlib only, no `x/term` **[plan call]**.
   8. Exit code: 1 if there are problems and not warn-only, else 0.
 - `runCheck`: on `flag.ErrHelp` return 0. On any other parse error, print `envbouncer: <err>` and return 2. Otherwise `_, code := validate(o, stdout, stderr)`. Schema and usage errors are exit 2 even with `--warn-only`.
 
@@ -1221,7 +1247,16 @@ func TestCheckOK(t *testing.T) {
 			t.Errorf("%v: %d %q %q", args, code, out, errs)
 		}
 	}
-	if code, _, errs := runT(t, "-q", "PORT: port"); code != 0 || errs != "" { t.Errorf("quiet: %d %q", code, errs) }
+	if code, out, errs := runT(t, "-q", "PORT: port"); code != 0 || out != "" || errs != "" {
+		t.Errorf("quiet: %d %q %q", code, out, errs)
+	}
+	code, out, errs := runT(t, "--format", "json", "PORT: port")
+	if code != 0 || out != `{"ok":true,"warnOnly":false,"checked":1,"problems":[]}`+"\n" || errs != "" {
+		t.Errorf("json: %d %q %q", code, out, errs)
+	}
+	if code, out, errs := runT(t, "--format", "json", "-q", "PORT: port"); code != 0 || out != "" || errs != "" {
+		t.Errorf("json quiet: %d %q %q", code, out, errs)
+	}
 }
 
 func TestCheckFailText(t *testing.T) {
@@ -1251,6 +1286,10 @@ func TestCheckValueWithEquals(t *testing.T) {
 	setup(t)
 	t.Setenv("TOKEN_B64", "YWJj==")
 	if code, _, errs := runT(t, `TOKEN_B64: string(pattern='^YWJj==$')`); code != 0 { t.Errorf("%d %s", code, errs) }
+	t.Setenv("PASS_X", "abc#123")
+	if code, _, errs := runT(t, `PASS_X: string(pattern='^abc#123$')`); code != 0 {
+		t.Errorf("%d %s", code, errs)
+	}
 }
 
 func TestCheckSchemaSources(t *testing.T) {
@@ -1286,7 +1325,20 @@ func TestCheckUsageErrors(t *testing.T) {
 	} {
 		if code, out, _ := runT(t, args...); code != 2 || out != "" { t.Errorf("%v: %d %q", args, code, out) }
 	}
-	if code, _, _ := runT(t, "-h"); code != 0 { t.Error("-h") }
+	if code, _, errs := runT(t, "-h"); code != 0 || !strings.Contains(errs, "-warn-only") {
+		t.Errorf("-h: %d %q", code, errs)
+	}
+	for _, tt := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"--nope"}, "envbouncer: flag provided but not defined: -nope\n"},
+		{nil, "envbouncer: no schema: use -s FILE, ENVBOUNCER_SCHEMA, ./env.schema.yaml, or inline rules\n"},
+	} {
+		if code, _, errs := runT(t, tt.args...); code != 2 || errs != tt.want {
+			t.Errorf("%v: %d %q", tt.args, code, errs)
+		}
+	}
 	t.Setenv("ENVBOUNCER_WARN_ONLY", "banana")
 	if code, _, _ := runT(t, "A?: string"); code != 2 { t.Error("bad bool env var") }
 }
@@ -1330,7 +1382,8 @@ func TestCheckNeverLeaksSecrets(t *testing.T) {
 	t.Setenv("HOSTS", "1,"+m)
 	t.Setenv("MY_TOKEN", m)
 	t.Setenv("DSN", "postgres://u:"+m+"@db/x")
-	rules := []string{"API_KEY: int", "DB_URL: postgres-url", "HOSTS: list(of=port)", "MY_TOKEN: string(min=99)", "DSN: string(min=99)"}
+	t.Setenv("BAD_DSN", "postgres://u:"+m+"@h:bad/db")
+	rules := []string{"API_KEY: int", "DB_URL: postgres-url", "HOSTS: list(of=port)", "MY_TOKEN: string(min=99)", "DSN: string(min=99)", "BAD_DSN: string(min=99)"}
 	for _, f := range []string{"text", "json"} {
 		code, out, errs := runT(t, append([]string{"--format", f}, rules...)...)
 		if code != 1 || strings.Contains(out+errs, m) { t.Errorf("%s leaks: %s%s", f, out, errs) }
@@ -1339,6 +1392,24 @@ func TestCheckNeverLeaksSecrets(t *testing.T) {
 
 func TestVersion(t *testing.T) {
 	if code, out, _ := runT(t, "version"); code != 0 || out != "envbouncer dev\n" { t.Errorf("%d %q", code, out) }
+}
+
+func TestIsTerminal(t *testing.T) {
+	devnull, err := os.Open(os.DevNull) // a character device, but not a TTY
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer devnull.Close()
+	plain, err := os.Create(filepath.Join(t.TempDir(), "f"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer plain.Close()
+	for name, f := range map[string]*os.File{"/dev/null": devnull, "regular file": plain} {
+		if isTerminal(f) {
+			t.Errorf("%s: isTerminal = true", name)
+		}
+	}
 }
 ```
 
@@ -1351,13 +1422,13 @@ Expected: FAIL (`undefined: run`).
 
 - [ ] **Step 4: Run the tests to verify they pass**
 
-Run: `go test ./cmd/envbouncer/ && GOOS=windows go build ./cmd/envbouncer`
-Expected: PASS, and the windows build succeeds.
+Run: `go test ./cmd/envbouncer/ && GOOS=windows go build ./cmd/envbouncer && GOOS=darwin go build ./cmd/envbouncer`
+Expected: PASS, and the windows and darwin builds succeed.
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add cmd/envbouncer/main.go cmd/envbouncer/main_test.go
+git add cmd/envbouncer/main.go cmd/envbouncer/tty_linux.go cmd/envbouncer/tty_darwin.go cmd/envbouncer/tty_other.go cmd/envbouncer/main_test.go
 git commit -m "feat: check command with flags, env vars and exit codes" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 ```
 
@@ -1390,7 +1461,7 @@ func childEnv(environ []string, set map[string]string, unset []string) []string 
 - `validate`: pass `check.Options{ResolveFiles: o.resolveFiles, Normalize: o.normalize}`.
 
 **`execMode` (unix), in order:**
-1. `path, err := exec.LookPath(o.cmd[0])`. If `errors.Is(err, exec.ErrDot)` → `envbouncer: <cmd>: refusing to run a program found in the current directory via PATH`, 127 **[plan call]**. If `errors.Is(err, fs.ErrPermission) || errors.Is(err, syscall.EISDIR)` → `envbouncer: <cmd>: not executable`, 126. Any other error → `envbouncer: <cmd>: not found`, 127. This runs before the schema is loaded.
+1. `path, err := exec.LookPath(o.cmd[0])`. If `errors.Is(err, exec.ErrDot)` → `envbouncer: <cmd>: refusing to run a program found in the current directory via PATH`, 127 **[plan call]**. If `errors.Is(err, fs.ErrPermission)` → `envbouncer: <cmd>: not executable`, 126 (`LookPath` returns it for directories too; `TestExecNotExecutable` covers that). Any other error → `envbouncer: <cmd>: not found`, 127. This runs before the schema is loaded.
 2. `signal.Notify(ch, syscall.SIGTERM, syscall.SIGINT)`, plus a goroutine that calls `os.Exit(128 + int(sig.(syscall.Signal)))`.
 3. `res, code := validate(o, stderr, stderr)`. JSON goes to stderr in exec mode. If `code != 0`, return it.
 4. `env := childEnv(os.Environ(), res.Set, res.Unset)`. `childEnv` drops every `ENVBOUNCER_*` entry and every name in `unset`, replaces values of names in `set` in place, and appends the remaining `set` names in sorted order.
@@ -1494,22 +1565,54 @@ func TestExecSignalDuringValidation(t *testing.T) {
 		sig  syscall.Signal
 		code int
 	}{{syscall.SIGTERM, 143}, {syscall.SIGINT, 130}} {
-		fifo := filepath.Join(t.TempDir(), "fifo")
-		if err := syscall.Mkfifo(fifo, 0o600); err != nil { t.Fatal(err) }
-		cmd := exec.Command(bin, "--resolve-files", "X: string", "--", "/bin/true")
-		cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "X_FILE=" + fifo} // reading the FIFO blocks validation
-		if err := cmd.Start(); err != nil { t.Fatal(err) }
-		time.Sleep(300 * time.Millisecond)
-		cmd.Process.Signal(tt.sig)
-		cmd.Wait()
-		if got := cmd.ProcessState.ExitCode(); got != tt.code { t.Errorf("%v: exit %d, want %d", tt.sig, got, tt.code) }
+		t.Run(tt.sig.String(), func(t *testing.T) {
+			fifo := filepath.Join(t.TempDir(), "fifo")
+			if err := syscall.Mkfifo(fifo, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			cmd := exec.Command(bin, "--resolve-files", "X: string", "--", "/bin/true")
+			cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "X_FILE=" + fifo} // reading the FIFO blocks validation
+			if err := cmd.Start(); err != nil {
+				t.Fatal(err)
+			}
+			exited := make(chan struct{})
+			go func() { cmd.Wait(); close(exited) }()
+			t.Cleanup(func() { cmd.Process.Kill(); <-exited }) // always kill and reap
+			// Readiness: opening the write end blocks until the child opens the FIFO for
+			// reading, which happens after signal.Notify and while validation is blocked.
+			opened := make(chan *os.File, 1)
+			go func() { f, _ := os.OpenFile(fifo, os.O_WRONLY, 0); opened <- f }()
+			select {
+			case f := <-opened:
+				if f != nil {
+					defer f.Close() // hold the write end: the child's read keeps blocking
+				}
+			case <-time.After(10 * time.Second):
+				if f, err := os.OpenFile(fifo, os.O_RDONLY|syscall.O_NONBLOCK, 0); err == nil {
+					f.Close() // unblock the pending open so its goroutine ends
+				}
+				t.Fatal("child never opened the FIFO")
+			}
+			cmd.Process.Signal(tt.sig)
+			select {
+			case <-exited:
+			case <-time.After(10 * time.Second):
+				t.Fatal("child did not exit after the signal")
+			}
+			if got := cmd.ProcessState.ExitCode(); got != tt.code {
+				t.Errorf("exit %d, want %d", got, tt.code)
+			}
+		})
 	}
 }
 
 func TestExecArgv0AsTyped(t *testing.T) {
 	if runtime.GOOS != "linux" { t.Skip("uses /proc") }
-	_, out, _ := runBin(t, "", nil, "--", "sh", "-c", `tr "\0" " " < /proc/$$/cmdline`)
-	if !strings.HasPrefix(out, "sh -c ") { t.Errorf("argv = %q", out) }
+	// the optional inline rule keeps envbouncer from exiting 2 with "no schema"
+	code, out, errs := runBin(t, "", nil, "X?: string", "--", "sh", "-c", `tr "\0" " " < /proc/$$/cmdline`)
+	if code != 0 || !strings.HasPrefix(out, "sh -c ") {
+		t.Errorf("exit %d, argv = %q, stderr %q", code, out, errs)
+	}
 }
 ```
 
@@ -1558,7 +1661,7 @@ func runInit(args []string, stdout, stderr io.Writer) int   // package main
 4. `(&Rule{Type: "number"}).Validate(v) == ""` → `number`.
 5. `time.ParseDuration` succeeds and the value contains a letter → `duration`.
 6. `url.Parse` succeeds with a non-empty `Scheme` and `Host` → by lowercased scheme: `postgres`/`postgresql` → `postgres-url`, `mysql` → `mysql-url`, `redis`/`rediss` → `redis-url`, `amqp`/`amqps` → `amqp-url`, anything else → `url`.
-7. A bare email (`mail.ParseAddress`, `Name == ""`, `Address == v`) → `email`.
+7. `(&Rule{Type: "email"}).Validate(v) == ""` → `email` (same reuse as the int/number steps).
 8. Starts with `{` or `[` and `json.Valid` → `json`.
 9. Otherwise → `string`.
 
@@ -1747,9 +1850,9 @@ Run:
 go test ./... && go vet ./... && test -z "$(gofmt -l .)" && go mod tidy && git diff --exit-code go.mod go.sum \
  && for t in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64; do \
       CGO_ENABLED=0 GOOS=${t%/*} GOARCH=${t#*/} go build -o /dev/null ./cmd/envbouncer || exit 1; done \
- && go list -m all
+ && go list -deps -f '{{if not .Standard}}{{.ImportPath}}{{end}}' ./... | rg -v '^(github.com/edgars/envbouncer|$)'
 ```
-Expected: everything passes. `go list -m all` prints only `github.com/edgars/envbouncer` and `go.yaml.in/yaml/v3`.
+Expected: everything passes, and the last command prints only `go.yaml.in/yaml/v3` (direct imports; `go list -m all` would also show yaml's test-only `gopkg.in/check.v1`, which spec §14 does not forbid).
 
 - [ ] **Step 5: Commit**
 
