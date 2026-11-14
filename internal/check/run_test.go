@@ -52,6 +52,7 @@ func TestRunResolveFiles(t *testing.T) {
 	pw, crlf, two := w("pw", "s3cret\n"), w("crlf", "a\r\n"), w("two", "a\n\n")
 	nul, big := w("nul", "ab\x00S3CR3T"), w("big", strings.Repeat("a", 1<<20+1))
 	short := w("short", "S3CR3TSHORT\n")
+	yes, empty, exact := w("yes", "YES\n"), w("empty", ""), w("exact", strings.Repeat("a", 1<<20))
 	tests := []struct {
 		name  string
 		rule  []string
@@ -87,6 +88,14 @@ func TestRunResolveFiles(t *testing.T) {
 			[]Problem{}, map[string]string{}, nil},
 		{"file=false", []string{"X?: string(file=false)"}, map[string]string{"X_FILE": pw}, Options{ResolveFiles: true},
 			[]Problem{}, map[string]string{}, nil},
+		{"file + normalize", []string{"X: bool"}, map[string]string{"X_FILE": yes}, Options{ResolveFiles: true, Normalize: true},
+			[]Problem{}, map[string]string{"X": "true"}, []string{"X_FILE"}},
+		{"empty file", []string{"X: string"}, map[string]string{"X_FILE": empty}, Options{ResolveFiles: true},
+			[]Problem{{Var: "X", Type: "string", Kind: KindMissing, Message: "empty"}}, map[string]string{"X": ""}, []string{"X_FILE"}},
+		{"directory", []string{"X: string"}, map[string]string{"X_FILE": dir}, Options{ResolveFiles: true},
+			[]Problem{{Var: "X", Type: "string", Kind: KindFileUnreadable, Message: `cannot read X_FILE "` + dir + `"`}}, map[string]string{}, nil},
+		{"exactly 1 MiB", []string{"X: string"}, map[string]string{"X_FILE": exact}, Options{ResolveFiles: true},
+			[]Problem{}, map[string]string{"X": strings.Repeat("a", 1<<20)}, []string{"X_FILE"}},
 		{"file content hidden", []string{"X: string(min=32)"}, map[string]string{"X_FILE": short}, Options{ResolveFiles: true},
 			[]Problem{{Var: "X", Type: "string", Kind: KindInvalid, Message: "value hidden (secret): shorter than 32 characters"}},
 			map[string]string{"X": "S3CR3TSHORT"}, []string{"X_FILE"}},

@@ -23,6 +23,7 @@ const maxFile = 1 << 20
 
 // readFile reads path (max 1 MiB), strips one trailing newline. Returns an error message built without OS error text.
 func readFile(name, path string) (content, errMsg string) {
+	// ponytail: a FIFO/tty path with no writer blocks here; docker stop still works via the SIGTERM handler. Add O_NONBLOCK + regular-file check if it bites (breaks <(cmd)).
 	f, err := os.Open(path)
 	if err != nil {
 		return "", "cannot read " + name + " " + strconv.Quote(path)
@@ -75,7 +76,7 @@ func Run(rules []*schema.Rule, env map[string]string, opt Options) Result {
 			res.Set[x] = content
 			res.Unset = append(res.Unset, x+"_FILE")
 		}
-		if !present || v == "" && !r.AllowEmpty {
+		if !present || (v == "" && !r.AllowEmpty) {
 			if !r.Optional {
 				msg := "not set"
 				if present {
