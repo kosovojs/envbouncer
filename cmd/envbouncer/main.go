@@ -14,6 +14,12 @@ import (
 	"github.com/edgars/envbouncer/internal/schema"
 )
 
+const usage = `usage:
+  envbouncer [check] [flags] [RULE...] [-- CMD [ARGS...]]
+  envbouncer init [--from FILE | --from-env [--prefix P]] [-o FILE [--force]]
+  envbouncer version
+`
+
 var version = "dev" // set with -ldflags "-X main.version=…"
 
 type options struct {
@@ -103,7 +109,7 @@ func parseCheck(args []string, stderr io.Writer) (options, error) {
 	for rest := args; ; {
 		if err := fs.Parse(rest); err != nil {
 			if errors.Is(err, flag.ErrHelp) {
-				fmt.Fprintln(stderr, "usage: envbouncer [check] [flags] [RULE...]")
+				fmt.Fprint(stderr, usage)
 				fs.SetOutput(stderr)
 				fs.PrintDefaults()
 			}
@@ -159,16 +165,8 @@ func validate(o options, jsonOut, stderr io.Writer) (check.Result, int) {
 	var problems []check.Problem
 	env := map[string]string{}
 	if o.envFile != "" {
-		data, err := readLimited(o.envFile)
+		entries, findings, err := loadDotenv(o.envFile)
 		if err != nil {
-			return fail(err)
-		}
-		entries, findings, err := dotenv.Parse(data)
-		if err != nil {
-			var pe *dotenv.ParseError
-			if errors.As(err, &pe) {
-				return fail(fmt.Errorf("%s:%d: %s", o.envFile, pe.Line, pe.Msg))
-			}
 			return fail(err)
 		}
 		for _, e := range entries {
@@ -222,4 +220,18 @@ func readLimited(path string) ([]byte, error) {
 		return nil, fmt.Errorf("%s: file too large", path)
 	}
 	return data, nil
+}
+
+// loadDotenv reads and parses a .env file; the error is ready to print.
+func loadDotenv(path string) ([]dotenv.Entry, []dotenv.Finding, error) {
+	data, err := readLimited(path)
+	if err != nil {
+		return nil, nil, err
+	}
+	entries, findings, err := dotenv.Parse(data)
+	var pe *dotenv.ParseError
+	if errors.As(err, &pe) {
+		return nil, nil, fmt.Errorf("%s:%d: %s", path, pe.Line, pe.Msg)
+	}
+	return entries, findings, err
 }

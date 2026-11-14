@@ -15,7 +15,7 @@ type Entry struct {
 type Finding struct {
 	Key  string
 	Line int
-	Kind string // "duplicate" or "bad-key"
+	Kind string // "duplicate" or "bad-key": must equal check.KindDuplicate / check.KindBadKey (cmd test pins it)
 }
 
 // ParseError never contains file content.

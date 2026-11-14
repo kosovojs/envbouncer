@@ -229,7 +229,7 @@ func WriteText(w io.Writer, rep Report, schemaPath string, color bool) {
 }
 
 func WriteJSON(w io.Writer, rep Report) error {
-	rep.Problems = sorted(rep.Problems) // a copy, never nil: written as []
+	rep.Problems = sorted(rep.Problems) // a copy; may be nil, so normalized below to write []
 	if rep.Problems == nil {
 		rep.Problems = []Problem{}
 	}

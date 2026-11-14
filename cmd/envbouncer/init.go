@@ -10,7 +10,6 @@ import (
 	"strings"
 
 	"github.com/edgars/envbouncer/internal/check"
-	"github.com/edgars/envbouncer/internal/dotenv"
 	"github.com/edgars/envbouncer/internal/schema"
 )
 
@@ -77,17 +76,9 @@ func runInit(args []string, stdout, stderr io.Writer) int {
 		}
 		slices.SortFunc(vars, func(a, b kv) int { return strings.Compare(a.k, b.k) })
 	} else {
-		source = from
-		data, err := readLimited(from)
+		source = fmt.Sprintf("%q", from) // a newline in the path must not end the YAML comment
+		entries, findings, err := loadDotenv(from)
 		if err != nil {
-			return fail(err)
-		}
-		entries, findings, err := dotenv.Parse(data)
-		if err != nil {
-			var pe *dotenv.ParseError
-			if errors.As(err, &pe) {
-				return fail(fmt.Errorf("%s:%d: %s", from, pe.Line, pe.Msg))
-			}
 			return fail(err)
 		}
 		for _, f := range findings {

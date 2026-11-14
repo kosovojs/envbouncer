@@ -1,6 +1,8 @@
 package main
 
 import (
+	"github.com/edgars/envbouncer/internal/check"
+	"github.com/edgars/envbouncer/internal/dotenv"
 	"os"
 	"path/filepath"
 	"strings"
@@ -272,5 +274,29 @@ func TestCheckEnvFileTooLarge(t *testing.T) {
 	f.Close()
 	if code, out, errs := runT(t, "--env-file", ".env", "A?: string"); code != 2 || out != "" || errs != "envbouncer: .env: file too large\n" {
 		t.Errorf("%d %q %q", code, out, errs)
+	}
+}
+
+func TestDotenvKindsMatchCheck(t *testing.T) {
+	_, findings, err := dotenv.Parse([]byte("A=1\nA=2\n1BAD=x\n"))
+	kinds := map[string]bool{}
+	for _, f := range findings {
+		kinds[f.Kind] = true
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !kinds[check.KindDuplicate] || !kinds[check.KindBadKey] {
+		t.Errorf("kinds %v", kinds)
+	}
+}
+
+func TestHelpUsage(t *testing.T) {
+	setup(t)
+	code, _, errs := runT(t, "-h")
+	for _, want := range []string{"envbouncer [check] [flags] [RULE...] [-- CMD [ARGS...]]", "envbouncer init [--from FILE | --from-env [--prefix P]] [-o FILE [--force]]", "envbouncer version"} {
+		if code != 0 || !strings.Contains(errs, want) {
+			t.Errorf("%d missing %q in %s", code, want, errs)
+		}
 	}
 }
