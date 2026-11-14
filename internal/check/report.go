@@ -48,18 +48,37 @@ var secretWords = map[string]bool{
 
 var urlTypes = map[string]bool{"url": true, "postgres-url": true, "mysql-url": true, "redis-url": true, "amqp-url": true}
 
+// secretName: any word of name (split on _ - .), lowercased, is a secret word; also "*password" (sslpassword).
+func secretName(name string) bool {
+	name = strings.ToLower(name)
+	if strings.HasSuffix(name, "password") {
+		return true
+	}
+	return slices.ContainsFunc(strings.FieldsFunc(name, func(c rune) bool { return c == '_' || c == '-' || c == '.' }),
+		func(w string) bool { return secretWords[w] })
+}
+
+// secretQuery reports whether any query parameter key looks secret (libpq accepts password= in the URL).
+func secretQuery(rawQuery string) bool {
+	for kv := range strings.SplitSeq(rawQuery, "&") {
+		k, _, _ := strings.Cut(kv, "=")
+		if dk, err := url.QueryUnescape(k); err == nil {
+			k = dk
+		}
+		if secretName(k) {
+			return true
+		}
+	}
+	return false
+}
+
 // IsSecret: explicit option wins, else name words. A list is also secret if its element rule is explicitly secret.
 func IsSecret(r *schema.Rule) bool {
 	var s bool
 	if r.Secret != nil {
 		s = *r.Secret
 	} else {
-		for w := range strings.SplitSeq(strings.ToLower(r.Name), "_") {
-			if secretWords[w] {
-				s = true
-				break
-			}
-		}
+		s = secretName(r.Name)
 	}
 	return s || r.Of != nil && r.Of.Secret != nil && *r.Of.Secret
 }
@@ -103,6 +122,8 @@ func Describe(r *schema.Rule, secret bool, value, msg string) string {
 		switch {
 		case err != nil:
 			return hidden("unparseable URL")
+		case secretQuery(u.RawQuery): // ponytail: hide whole value rather than rebuild the query
+			return hidden("possible credentials")
 		case u.User == nil && strings.Contains(value, "@"):
 			return hidden("possible credentials")
 		case u.User != nil:

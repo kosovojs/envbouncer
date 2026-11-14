@@ -58,6 +58,11 @@ func TestDescribe(t *testing.T) {
 		{"DB: postgres-url", false, "https://ghp_secret@github.com/x", "m", "value hidden (possible credentials): m"},
 		{"DSN: string(min=99)", false, "/cb?r=https://u:hunter2@h", "m", "value hidden (possible credentials): m"},
 		{"DSN: string(min=99)", false, "see https://ghp_secret@github.com/x", "m", "value hidden (unparseable URL): m"},
+		{"DB: postgres-url", false, "postgres://h/db?password=hunter2", "m", "value hidden (possible credentials): m"},
+		{"DB: postgres-url", false, "postgres://u:pw@h/db?sslmode=require&api_key=hunter2", "m", "value hidden (possible credentials): m"},
+		{"DB: postgres-url", false, "postgres://h/db?sslpassword=hunter2", "m", "value hidden (possible credentials): m"},
+		{"DB: postgres-url", false, "postgres://h/db?access-token=hunter2", "m", "value hidden (possible credentials): m"},
+		{"DB: postgres-url", false, "postgres://h/db?sslmode=require", "m", `"postgres://h/db?sslmode=require" m`},
 		{"P: list(of=port)", false, "80,99999", "element #2: out of range 1..65535", "element #2: out of range 1..65535"},
 		{"P: list(of=port)", true, "80,99999", "element #2: x", "value hidden (secret): element #2: x"},
 	}
