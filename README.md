@@ -5,7 +5,6 @@ A single static Go binary that checks environment variables against rules and fa
 An app started with `PORT=banana`, `DATABASE_URL=` or a short `API_KEY` usually fails deep inside its runtime, far from the cause. envbouncer moves that failure to second zero and prints one report that lists every problem. Secret values are never printed.
 
 ```sh
-go install github.com/kosovojs/envbouncer/cmd/envbouncer@latest
 PORT=80 envbouncer 'PORT: port(min=1024)' 'DATABASE_URL: postgres-url(db)'
 envbouncer 'PORT: port(min=1024)' -- ./server    # validate, then exec ./server
 ```
@@ -19,15 +18,36 @@ invalid
   PORT          port          "80" out of range 1024..65535
 ```
 
+## Install
+
+Prebuilt binaries (linux, darwin, windows, freebsd) are on the [Releases](https://github.com/kosovojs/envbouncer/releases) page, with a `SHA256SUMS` file:
+
+```sh
+base=https://github.com/kosovojs/envbouncer/releases/latest/download
+curl -fsSLO $base/envbouncer-linux-amd64 -O $base/SHA256SUMS
+grep ' envbouncer-linux-amd64$' SHA256SUMS | sha256sum -c -
+install -m 0755 envbouncer-linux-amd64 /usr/local/bin/envbouncer
+```
+
+Or with Go:
+
+```sh
+go install github.com/kosovojs/envbouncer/cmd/envbouncer@latest
+```
+
+Or Docker (`ghcr.io/kosovojs/envbouncer`, linux amd64/arm64/arm-v7):
+
+```sh
+docker run --rm -e PORT=8080 ghcr.io/kosovojs/envbouncer 'PORT: port'
+```
+
+`latest` only moves on stable release tags (not prereleases like `v1.0.0-rc.1`). Pin a version tag (`1.2.3`, `1.2`, or `1` once past v0) in production.
+
 ## Docker
 
 ```dockerfile
-FROM golang:1.26 AS envbouncer
-RUN CGO_ENABLED=0 go install -trimpath -ldflags="-s -w" github.com/kosovojs/envbouncer/cmd/envbouncer@latest \
- && cp /go/bin/envbouncer /envbouncer
-
 FROM gcr.io/distroless/static:nonroot
-COPY --from=envbouncer /envbouncer /usr/local/bin/envbouncer
+COPY --from=ghcr.io/kosovojs/envbouncer:1 /usr/local/bin/envbouncer /usr/local/bin/envbouncer
 COPY env.schema.yaml /etc/envbouncer/env.schema.yaml
 COPY server /app/server
 ENV ENVBOUNCER_SCHEMA=/etc/envbouncer/env.schema.yaml
@@ -46,13 +66,9 @@ CMD ["/app/server"]
 
 Add `-q` to the entrypoint to drop the `envbouncer: ok (N vars checked)` line from the container log. Exec mode is unix only (`check` also runs on Windows).
 
-## Install and build
+## Build
 
-```sh
-go install github.com/kosovojs/envbouncer/cmd/envbouncer@latest
-```
-
-Static release builds (there is no Makefile). Run this for each of `linux/amd64`, `linux/arm64`, `darwin/amd64` and `darwin/arm64`:
+Static builds (there is no Makefile; releases are built by `.github/workflows/release.yml`):
 
 ```sh
 CGO_ENABLED=0 GOOS=<os> GOARCH=<arch> go build -trimpath \
