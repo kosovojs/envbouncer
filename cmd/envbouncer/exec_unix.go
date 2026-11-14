@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"slices"
 	"strings"
 	"syscall"
@@ -28,7 +29,11 @@ func execMode(o options, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "envbouncer: %s: not executable\n", name)
 		return 126
 	case err != nil:
-		fmt.Fprintf(stderr, "envbouncer: %s: not found in PATH (or not executable)\n", name)
+		if pathHas(name) {
+			fmt.Fprintf(stderr, "envbouncer: %s: permission denied\n", name)
+			return 126
+		}
+		fmt.Fprintf(stderr, "envbouncer: %s: not found\n", name)
 		return 127
 	}
 	// As PID 1 there is no default signal action, so a blocked validation would ignore TERM/INT.
@@ -70,4 +75,21 @@ func childEnv(environ []string, set map[string]string, unset []string) []string 
 		out = append(out, k+"="+left[k])
 	}
 	return out
+}
+
+// pathHas reports whether a file or directory called name exists in an absolute PATH entry:
+// LookPath folds "exists but not executable" into not-found, but the spec wants 126 for it.
+func pathHas(name string) bool {
+	if strings.Contains(name, "/") {
+		return false
+	}
+	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
+		if !filepath.IsAbs(dir) { // empty and relative entries: refused like ErrDot
+			continue
+		}
+		if _, err := os.Stat(filepath.Join(dir, name)); err == nil {
+			return true
+		}
+	}
+	return false
 }

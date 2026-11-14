@@ -75,7 +75,7 @@ func TestExec(t *testing.T) {
 		{"ENVBOUNCER_ removed", []string{"PORT=1", "ENVBOUNCER_WARN_ONLY=0", "KEEP=me"}, append([]string{"-q", "PORT: port"}, sh(`env | grep -c ^ENVBOUNCER_; echo "$KEEP"`)...), 0, "0\nme\n", ""},
 		{"normalize", []string{"FLAG=YES", "LEVEL=INFO"}, append([]string{"-q", "--normalize", "FLAG: bool", "LEVEL: enum(debug, info, ci)"}, sh(`echo "$FLAG $LEVEL"`)...), 0, "true info\n", ""},
 		{"no normalize by default", []string{"FLAG=YES", "LEVEL=INFO"}, append([]string{"-q", "FLAG: bool", "LEVEL: enum(debug, info, ci)"}, sh(`echo "$FLAG $LEVEL"`)...), 0, "YES INFO\n", ""},
-		{"not found before schema load", nil, []string{"--", "no-such-cmd-xyz"}, 127, "", "not found in PATH (or not executable)"},
+		{"not found before schema load", nil, []string{"--", "no-such-cmd-xyz"}, 127, "", "envbouncer: no-such-cmd-xyz: not found\n"},
 		{"ENVBOUNCER_ not re-added via Set", []string{"ENVBOUNCER_X=YES"}, []string{"-q", "--normalize", "ENVBOUNCER_X: bool", "--", "/bin/sh", "-c", `env | grep -c ^ENVBOUNCER_; true`}, 0, "0\n", ""},
 		{"-- without command", nil, []string{"PORT?: port", "--"}, 2, "", "needs a command"},
 		{"env-file with exec", nil, []string{"--env-file", ".env", "PORT?: port", "--", "/bin/true"}, 2, "", "--env-file"},
@@ -98,7 +98,11 @@ func TestExecNotExecutable(t *testing.T) {
 			t.Errorf("%s: %d", target, code)
 		}
 	}
-	os.WriteFile(filepath.Join(dir, "app"), []byte("#!/bin/sh\necho RAN\n"), 0o755)
+	os.WriteFile(filepath.Join(dir, "app"), []byte("#!/bin/sh\necho RAN\n"), 0o644)
+	if code, out, errs := runBin(t, "", []string{"PATH=" + dir}, "--", "app"); code != 126 || out != "" || !strings.Contains(errs, "app: permission denied") {
+		t.Errorf("PATH non-executable: %d %q %q", code, out, errs)
+	}
+	os.Chmod(filepath.Join(dir, "app"), 0o755)
 	code, out, _ := runBin(t, dir, []string{"PATH=."}, "--", "app") // later PATH= overrides the default
 	if code != 127 || out != "" {
 		t.Errorf("ErrDot: %d %q", code, out)
