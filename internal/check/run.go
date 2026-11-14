@@ -1,0 +1,123 @@
+package check
+
+import (
+	"bytes"
+	"io"
+	"os"
+	"strconv"
+	"strings"
+
+	"github.com/edgars/envbouncer/internal/schema"
+)
+
+type Options struct{ ResolveFiles, Normalize bool }
+
+type Result struct {
+	Problems []Problem         // in rule order, never nil
+	Checked  int               // len(rules)
+	Set      map[string]string // never nil: child-env vars to set (resolved file content, normalized values)
+	Unset    []string          // child-env vars to remove (X_FILE after a successful resolution), rule order
+}
+
+const maxFile = 1 << 20
+
+// readFile reads path (max 1 MiB), strips one trailing newline. Returns an error message built without OS error text.
+func readFile(name, path string) (content, errMsg string) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", "cannot read " + name + " " + strconv.Quote(path)
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, maxFile+1))
+	if err != nil {
+		return "", "cannot read " + name + " " + strconv.Quote(path)
+	}
+	if len(b) > maxFile {
+		return "", name + " " + strconv.Quote(path) + " is larger than 1 MiB"
+	}
+	if bytes.IndexByte(b, 0) >= 0 {
+		return "", "file contains NUL byte"
+	}
+	s := strings.TrimSuffix(string(b), "\n")
+	if len(s) < len(b) {
+		s = strings.TrimSuffix(s, "\r")
+	}
+	return s, ""
+}
+
+func Run(rules []*schema.Rule, env map[string]string, opt Options) Result {
+	res := Result{Problems: []Problem{}, Checked: len(rules), Set: map[string]string{}}
+	names := make(map[string]bool, len(rules))
+	for _, r := range rules {
+		names[r.Name] = true
+	}
+	for _, r := range rules {
+		x := r.Name
+		fail := func(kind, msg string, def *string) {
+			if r.Desc != "" {
+				msg += " — " + r.Desc
+			}
+			res.Problems = append(res.Problems, Problem{Var: x, Type: r.Type, Kind: kind, Message: msg, Default: def})
+		}
+		v, present := env[x]
+		fromFile := false
+		if path := env[x+"_FILE"]; opt.ResolveFiles && !r.NoFile && !names[x+"_FILE"] && path != "" {
+			if v != "" {
+				fail(KindFileConflict, "both "+x+" and "+x+"_FILE set", nil)
+				continue
+			}
+			content, msg := readFile(x+"_FILE", path)
+			if msg != "" {
+				fail(KindFileUnreadable, msg, nil)
+				continue
+			}
+			v, present, fromFile = content, true, true
+			res.Set[x] = content
+			res.Unset = append(res.Unset, x+"_FILE")
+		}
+		if !present || v == "" && !r.AllowEmpty {
+			if !r.Optional {
+				msg := "not set"
+				if present {
+					msg = "empty"
+				}
+				fail(KindMissing, msg, nil)
+			}
+			continue
+		}
+		if v == "" { // allowEmpty: valid, no type checks
+			continue
+		}
+		secret := fromFile || IsSecret(r)
+		if msg := r.Validate(v); msg != "" {
+			msg = Describe(r, secret, v, msg)
+			var def *string
+			if r.Default != nil && !secret {
+				msg += " (default: " + *r.Default + ")"
+				def = r.Default
+			}
+			fail(KindInvalid, msg, def)
+			continue
+		}
+		if opt.Normalize {
+			out := v
+			switch {
+			case r.Type == "bool" && !r.Strict:
+				if b, ok := schema.ParseBool(v); ok {
+					out = strconv.FormatBool(b)
+				}
+			case r.Type == "enum" && r.CI:
+				for _, m := range r.Values {
+					if strings.EqualFold(m, v) {
+						out = m
+						break
+					}
+				}
+			}
+			if out != env[x] || fromFile {
+				res.Set[x] = out
+			}
+		}
+	}
+	return res
+}
