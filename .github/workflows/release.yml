@@ -2,8 +2,8 @@ name: release
 
 on:
   workflow_dispatch:
-  release:
-    types: [published]
+  push:
+    tags: ['v[0-9]*']
 
 permissions:
   contents: read
@@ -49,10 +49,10 @@ jobs:
           check-latest: true
       - name: Build
         env:
-          EVENT: ${{ github.event_name }}
-          TAG: ${{ github.event.release.tag_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          TAG: ${{ github.ref_name }}
         run: |
-          if [ "$EVENT" = release ]; then VERSION="$TAG"; else VERSION="$(git describe --tags --always --dirty)"; fi
+          if [ "$REF_TYPE" = tag ]; then VERSION="$TAG"; else VERSION="$(git describe --tags --always --dirty)"; fi
           go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o "$OUT" ./cmd/envbouncer
       - uses: actions/upload-artifact@v7
         with:
@@ -61,7 +61,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    if: github.event_name == 'release'
+    if: github.ref_type == 'tag'
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -75,8 +75,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TAG: ${{ github.event.release.tag_name }}
+          TAG: ${{ github.ref_name }}
         run: |
           cd dist
           sha256sum envbouncer-* > SHA256SUMS
-          gh release upload "$TAG" envbouncer-* SHA256SUMS --clobber
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" envbouncer-* SHA256SUMS --clobber
+          else
+            pre=; case "$TAG" in *-*) pre=--prerelease;; esac
+            gh release create "$TAG" envbouncer-* SHA256SUMS --verify-tag --generate-notes $pre
+          fi

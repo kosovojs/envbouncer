@@ -68,10 +68,9 @@ Add `-q` to the entrypoint to drop the `envbouncer: ok (N vars checked)` line fr
 
 ## Releasing
 
-1. Push a tag: `git tag v0.2.0 && git push origin v0.2.0`. This builds and pushes the Docker image (`docker.yml`).
-2. Publish a GitHub release for that tag (`gh release create v0.2.0 --generate-notes`). This builds the binaries and attaches them plus `SHA256SUMS` (`release.yml`). A tag alone does not produce binaries, and `releases/latest/download/...` only works once a release exists.
+Push a tag: `git tag v0.2.0 && git push origin v0.2.0`. That builds and pushes the Docker image (`docker.yml`) and builds the binaries, then creates the GitHub release with them plus `SHA256SUMS` (`release.yml`; tags with `-` become prereleases). If the release already exists (made in the UI), the files are attached to it instead.
 
-Both workflows can also be run by hand from the Actions tab. A manual Docker run on a branch only gets `<branch>` and `sha-<commit>` tags. On a stable tag it also moves `latest`, so only re-run the newest tag by hand.
+Both workflows can also be run by hand from the Actions tab. Run on a tag, they publish like a tag push; run on a branch, binaries are only workflow artifacts. A manual Docker run on a branch only gets `<branch>` and `sha-<commit>` tags. On a stable tag it also moves `latest`, so only re-run the newest tag by hand.
 
 ## Build
 
