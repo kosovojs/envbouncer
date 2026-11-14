@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/edgars/envbouncer/envbouncer.schema.json",
+  "title": "envbouncer schema file",
+  "description": "Maps environment variable names (optional '?' suffix) to rules. A rule is an inline type expression string or an object. Options are checked loosely here; envbouncer reports the precise error.",
+  "type": "object",
+  "properties": {
+    "$schema": { "type": "string" }
+  },
+  "patternProperties": {
+    "^\\$": {},
+    "^[A-Za-z_][A-Za-z0-9_]*\\??$": {
+      "oneOf": [
+        { "type": "string", "pattern": "^\\s*[a-z][a-zA-Z0-9-]*(\\(.*\\))?\\s*$" },
+        { "$ref": "#/$defs/rule" }
+      ]
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "rule": {
+      "type": "object",
+      "required": ["type"],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "enum": [
+            "string", "int", "number", "bool", "enum", "port",
+            "url", "postgres-url", "mysql-url", "redis-url", "amqp-url",
+            "email", "host", "ip", "duration", "uuid", "json", "list", "path"
+          ]
+        },
+        "required": { "type": "boolean", "description": "false is the same as the '?' suffix" },
+        "secret": { "type": "boolean", "description": "force secret on/off (overrides name detection)" },
+        "allowEmpty": { "type": "boolean", "description": "the empty string is a valid value" },
+        "file": { "type": "boolean", "description": "false: never resolve NAME_FILE for this var" },
+        "strict": { "type": "boolean", "description": "bool: only lowercase true/false" },
+        "ci": { "type": "boolean", "description": "enum: case-insensitive" },
+        "db": { "type": "boolean", "description": "postgres-url, mysql-url: require a database path" },
+        "exists": { "type": "boolean", "description": "path: must exist" },
+        "host": { "type": "boolean", "description": "url family: false allows no host" },
+        "desc": { "type": "string", "description": "shown next to errors for this var" },
+        "pattern": { "type": "string", "description": "string: Go RE2, not anchored" },
+        "startsWith": { "type": "string" },
+        "endsWith": { "type": "string" },
+        "sep": { "type": "string", "description": "list: separator, default ','" },
+        "default": {
+          "type": ["string", "number", "boolean"],
+          "description": "documentation only, makes the var optional; never injected"
+        },
+        "min": { "type": ["number", "string"], "description": "number/int/port value, string length, list count, or duration" },
+        "max": { "type": ["number", "string"], "description": "number/int/port value, string length, list count, or duration" },
+        "version": { "type": "integer", "description": "ip: 4 or 6; uuid: 1..8" },
+        "kind": { "enum": ["file", "dir"], "description": "path: implies exists" },
+        "values": {
+          "type": "array",
+          "items": { "type": ["string", "number", "boolean"] },
+          "description": "enum members"
+        },
+        "schemes": {
+          "oneOf": [
+            { "type": "string", "description": "a|b" },
+            { "type": "array", "items": { "type": "string" } }
+          ]
+        },
+        "of": {
+          "oneOf": [
+            { "type": "string" },
+            { "$ref": "#/$defs/rule" }
+          ],
+          "description": "list: element type"
+        }
+      }
+    }
+  }
+}
