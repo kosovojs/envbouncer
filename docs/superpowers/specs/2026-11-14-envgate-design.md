@@ -204,8 +204,9 @@ Presets are just types with tuned defaults. A user's options override the preset
 
 Off by default. When it's on, for each schema var `X`:
 - `X_FILE` is resolved only if `X` is in the schema, `X_FILE` is **not** in the schema, and `X` doesn't have `file=false`. This way a real `LOG_FILE=/var/log/app.log` is never treated as a reference.
+- **Trigger:** this follows the docker-library `file_env` convention, and "set" here means **set and non-empty**. An empty `X_FILE` counts as unset, so nothing is resolved. An empty `X` counts as unset too, so `X=""` plus a non-empty `X_FILE` resolves the file. `allowEmpty` does not affect resolution.
 - `X` and `X_FILE` both set and non-empty → error for `X` ("both X and X_FILE set").
-- Only `X_FILE` set → read the file (max 1 MiB) and strip **one** trailing `\n` or `\r\n`. The content becomes `X`'s value for validation. A missing or unreadable file → error for `X`, naming the path but never the content.
+- Only `X_FILE` set and non-empty → read the file (max 1 MiB) and strip **one** trailing `\n` or `\r\n`. The content becomes `X`'s value for validation. A missing or unreadable file → error for `X`, naming the path but never the content.
 - File content containing a NUL byte → error for `X` (`file contains NUL byte`), because env strings can't hold NUL. The content is never printed.
 - Resolution is per var and all-or-nothing. **Only a successful resolution changes the child env:** `X=<content>` is set and `X_FILE` is removed. On a resolution error (conflict, unreadable, NUL) the child env keeps `X` and `X_FILE` exactly as they were. This also applies under `--warn-only`, where the app then starts with its original env for that var.
 - It applies to `--env-file` mode too (paths resolve relative to cwd).
