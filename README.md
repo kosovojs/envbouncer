@@ -26,21 +26,21 @@ FROM golang:1.26 AS envbouncer
 RUN CGO_ENABLED=0 go install -trimpath -ldflags="-s -w" github.com/edgars/envbouncer/cmd/envbouncer@latest \
  && cp /go/bin/envbouncer /envbouncer
 
-FROM gcr.io/distroless/static
+FROM gcr.io/distroless/static:nonroot
 COPY --from=envbouncer /envbouncer /usr/local/bin/envbouncer
 COPY env.schema.yaml /etc/envbouncer/env.schema.yaml
 COPY server /app/server
 ENV ENVBOUNCER_SCHEMA=/etc/envbouncer/env.schema.yaml
-ENTRYPOINT ["envbouncer", "--resolve-files", "--"]
+ENTRYPOINT ["/usr/local/bin/envbouncer", "--resolve-files", "--"]
 CMD ["/app/server"]
 ```
 
-Everything after `--` is the command. envbouncer resolves it with `PATH` lookup first (not found: exit 127, not executable: exit 126), then validates. If validation fails it prints the report and exits 1. If it passes, envbouncer replaces itself with the app through `execve`: no fork and no shell. The app becomes PID 1 with the same stdio, and its exit code is the container's exit code. The child env is the container env, plus resolved `*_FILE` values and `--normalize` rewrites when enabled, with every `ENVBOUNCER_*` var removed. Nothing else is added. While validating, SIGTERM and SIGINT exit with `128+N`, so `docker stop` does not hang.
+`distroless/static:nonroot` runs as the `nonroot` user. It has no libc, so the app binary must be static (`CGO_ENABLED=0` for Go). Everything after `--` is the command. envbouncer resolves it with `PATH` lookup first (not found: exit 127, found but not executable: exit 126), then validates. If validation fails it prints the report and exits 1. If it passes, envbouncer replaces itself with the app through `execve`: no fork and no shell. The app becomes PID 1 with the same stdio, and its exit code is the container's exit code. The child env is the container env, plus resolved `*_FILE` values and `--normalize` rewrites when enabled, with every `ENVBOUNCER_*` var removed. Nothing else is added. While validating, SIGTERM and SIGINT exit with `128+N`, so `docker stop` does not hang.
 
 **Use `docker run --init` or tini.** envbouncer does not reap zombies or forward signals once it has exec'd, because by then the app *is* PID 1. If your app spawns children, run the container with `docker run --init`, or put tini in front (copy a static tini binary into the image, since `distroless/static` has none):
 
 ```dockerfile
-ENTRYPOINT ["tini", "--", "envbouncer", "--resolve-files", "--"]
+ENTRYPOINT ["tini", "--", "/usr/local/bin/envbouncer", "--resolve-files", "--"]
 CMD ["/app/server"]
 ```
 
@@ -60,7 +60,7 @@ CGO_ENABLED=0 GOOS=<os> GOARCH=<arch> go build -trimpath \
   -o dist/envbouncer-<os>-<arch> ./cmd/envbouncer
 ```
 
-The only dependency outside the standard library is `go.yaml.in/yaml/v3`.
+The only dependency outside the standard library is `go.yaml.in/yaml/v3`. The module path `github.com/edgars/envbouncer` is a placeholder until the project is published, so the `go install` lines above will not resolve before then.
 
 ## CLI
 
@@ -144,7 +144,7 @@ The object keys are `type` (required), the generic options and that type's optio
 | option | meaning |
 |---|---|
 | `secret` / `secret=false` | force secret on/off (overrides name detection) |
-| `default=V` | documentation only: makes the var optional and is shown in invalid-value messages of non-secret vars. **Not** injected into the env. |
+| `default=V` | documentation only: makes the var optional and is shown in invalid-value messages of non-secret vars, redacted like a value (URL password masked, omitted entirely if it would be hidden). **Not** injected into the env. |
 | `allowEmpty` | the empty string is a valid value (skips type checks) |
 | `desc=TEXT` | shown next to errors for this var |
 | `file=false` | never resolve `NAME_FILE` for this var |
@@ -179,11 +179,12 @@ Presets are types with tuned defaults, and your options override them: `postgres
 
 ## Secrets
 
-A var is secret if any `_`-separated word of its name, in any case, is one of `password passwd pass pwd secret token key apikey credential credentials auth private salt`. So `DB_PASSWORD`, `GITHUB_TOKEN` and `STRIPE_API_KEY` are secret, and `PASSENGER_COUNT` and `MONKEY` are not. `secret` / `secret=false` overrides the detection.
+A var is secret if any word of its name, in any case, is one of `password passwd pass pwd secret token key apikey credential credentials auth private salt`, or the name ends in `password` (`SSLPASSWORD`, `DBPASSWORD`). Words split on `_`, `-` and `.`. So `DB_PASSWORD`, `GITHUB_TOKEN` and `STRIPE_API_KEY` are secret, and `PASSENGER_COUNT` and `MONKEY` are not. `secret` / `secret=false` overrides the detection.
 
 - For a secret var, messages describe the rule only, never the value, its length or its prefix: `value hidden (secret): shorter than 32 characters`.
 - Non-secret values are shown quoted, cut at 60 runes, with control characters escaped.
 - URL passwords are masked in any value: `"postgres://u:****@h/db" shorter than 99 characters`.
+- Any other value with an `@` and a `:` before the last `@` (`app:pw@tcp(db)/x`, `user:pw@host`) is hidden: `value hidden (possible credentials)`. `a@b.com` is shown. Still, mark DSN or other non-URL credential vars `secret`.
 - A URL-typed value, or any value containing `://`, is hidden entirely when envbouncer cannot locate the credentials in it. That happens when it does not parse (`value hidden (unparseable URL)`, plus the rule message if there is one), when it has a secret-looking query parameter such as `?password=`, or when it has an `@` or a username without a password (`value hidden (possible credentials): scheme must be one of https`).
 - A list value is never printed. Element errors give the 1-based index only: `element #2: empty`.
 - A value read from a `*_FILE` is always hidden.
@@ -220,7 +221,7 @@ envbouncer has its own parser with dotenv/compose semantics. It is not Docker's 
 
 ## Output
 
-Text goes to stderr, in colour when stderr is a terminal and `NO_COLOR` is unset. Problems are grouped (`missing`; `invalid`; `env file`) and sorted by name. Invalid-value messages of non-secret vars include their `default`.
+Text goes to stderr, in colour when stderr is a terminal and `NO_COLOR` is unset. Problems are grouped (`missing`; `invalid`; `env file`) and sorted by name. Invalid-value messages of non-secret vars include their `default` when it is safe to show.
 
 ```
 envbouncer: 5 problems (schema: env.schema.yaml)
@@ -253,7 +254,7 @@ On success it prints `envbouncer: ok (12 vars checked)`, or nothing with `-q`. W
 {"ok":false,"warnOnly":false,"checked":5,"problems":[{"var":"API_KEY","type":"string","kind":"invalid","message":"value hidden (secret): shorter than 32 characters — Stripe secret key"},{"var":"DATABASE_URL","type":"postgres-url","kind":"invalid","message":"\"postgres://app:****@db:5432/\" missing database name"},{"var":"PORT","type":"port","kind":"invalid","message":"\"80800\" out of range 1024..65535"}]}
 ```
 
-`kind` is one of `missing`, `invalid`, `duplicate`, `bad-key`, `file-conflict`, `file-unreadable`. Invalid problems of non-secret vars with a default carry a `default` field. CLI errors (exit 2) are always one plain-text line on stderr: `envbouncer: <message>`.
+`kind` is one of `missing`, `invalid`, `duplicate`, `bad-key`, `file-conflict`, `file-unreadable`. Invalid problems of non-secret vars with a showable default carry a `default` field. CLI errors (exit 2) are always one plain-text line on stderr: `envbouncer: <message>`.
 
 ## `envbouncer init`
 
@@ -265,7 +266,7 @@ envbouncer init --from-env --prefix APP_
 ```
 
 ```yaml
-# generated by envbouncer init from .env — review before use
+# generated by envbouncer init from ".env" — review before use
 PORT: port
 DEBUG: bool
 TIMEOUT: duration
@@ -285,7 +286,6 @@ NAME: string
 Decisions the spec left open:
 
 - `envbouncer.schema.json` has no per-type conditionals: options are checked loosely, and envbouncer reports the precise error.
-- Flags may come after inline rules (`envbouncer 'PORT: port' -q`).
 - An empty arg (`enum(a,,b)`, `enum(a,)`) or an unquoted empty value (`min=`) is an error. Use `''` for an empty value.
 - `enum` needs at least one member, with no duplicates.
 - `file` and `host` are not bare flags, so `enum(file, dir)` has two members.
@@ -296,9 +296,7 @@ Decisions the spec left open:
 - In `${VAR:-default}` the default is literal text up to the first `}`, with no escape processing.
 - Header parts are joined by `; `: `(schema: PATH; warn-only, continuing)`.
 - A required var set to `""` is reported as `missing` with the message `empty`.
-- Values read from a `*_FILE` are always hidden.
 - Colour needs a real terminal (an ioctl check), so `/dev/null` and pipes get none.
 - A `PATH` match in the current directory is refused (exit 127), as Go's `exec.ErrDot` does.
 - `--normalize` without `-- CMD` is a usage error (exit 2).
 - `init`: `--prefix` without `--from-env` is a usage error. Repeated `.env` keys keep the position of the first and the value of the last. Invalid keys are skipped with a warning on stderr. `--from-env` skips names that are not valid var names.
-- No Makefile. Release builds use the `go build` line above.
