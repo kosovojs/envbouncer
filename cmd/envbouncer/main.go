@@ -136,7 +136,7 @@ func validate(o options, jsonOut, stderr io.Writer) (check.Result, int) {
 	var problems []check.Problem
 	env := map[string]string{}
 	if o.envFile != "" {
-		data, err := os.ReadFile(o.envFile)
+		data, err := readLimited(o.envFile)
 		if err != nil {
 			return fail(err)
 		}
@@ -181,4 +181,22 @@ func validate(o options, jsonOut, stderr io.Writer) (check.Result, int) {
 		return res, 1
 	}
 	return res, 0
+}
+
+const maxEnvFile = 16 << 20
+
+func readLimited(path string) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, maxEnvFile+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > maxEnvFile {
+		return nil, fmt.Errorf("%s: file too large", path)
+	}
+	return data, nil
 }

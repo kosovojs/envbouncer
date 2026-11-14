@@ -183,7 +183,7 @@ func TestCheckEnvFile(t *testing.T) {
 	}
 	write(t, ".env", "PORT=8080\n1BAD=x\nPORT=9090\n")
 	code, _, errs := runT(t, "--env-file", ".env", "PORT: port")
-	if code != 1 || !strings.Contains(errs, ".env:3  duplicate key") || !strings.Contains(errs, `"1BAD"`) {
+	if code != 1 || !strings.Contains(errs, ".env:3  duplicate key") || !strings.Contains(errs, "(invalid key)") || strings.Contains(errs, "1BAD") {
 		t.Errorf("%d %s", code, errs)
 	}
 	write(t, ".env", "OK=1\nA=\"S3CR3TMARKER\n")
@@ -246,5 +246,31 @@ func TestIsTerminal(t *testing.T) {
 		if isTerminal(f) {
 			t.Errorf("%s: isTerminal = true", name)
 		}
+	}
+}
+
+func TestCheckEnvFileBadKeyNoLeak(t *testing.T) {
+	setup(t)
+	write(t, ".env", "postgres://u:S3CR3T@h/db?sslmode=require\nA=1\n")
+	for _, f := range []string{"text", "json"} {
+		code, out, errs := runT(t, "--env-file", ".env", "--format", f, "A: string")
+		if code != 1 || !strings.Contains(out+errs, "invalid key name") || strings.Contains(out+errs, "S3CR3T") {
+			t.Errorf("%s: %d %q %q", f, code, out, errs)
+		}
+	}
+}
+
+func TestCheckEnvFileTooLarge(t *testing.T) {
+	setup(t)
+	f, err := os.Create(".env")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Truncate(16<<20 + 1); err != nil { // sparse
+		t.Fatal(err)
+	}
+	f.Close()
+	if code, out, errs := runT(t, "--env-file", ".env", "A?: string"); code != 2 || out != "" || errs != "envbouncer: .env: file too large\n" {
+		t.Errorf("%d %q %q", code, out, errs)
 	}
 }

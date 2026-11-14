@@ -177,7 +177,7 @@ func WriteText(w io.Writer, rep Report, schemaPath string, color bool) {
 	for i, p := range ps {
 		names[i], types[i] = p.Var, p.Type
 		if p.Kind == KindBadKey {
-			names[i] = quote(p.Var) // raw file text: escape and truncate
+			names[i] = "(invalid key)" // raw file text, may hold secrets: never printed
 		}
 		if group(p.Kind) == 2 {
 			types[i] = fmt.Sprintf("%s:%d", p.Source, p.Line)
@@ -218,8 +218,7 @@ func WriteJSON(w io.Writer, rep Report) error {
 	}
 	for i := range rep.Problems {
 		if p := &rep.Problems[i]; p.Kind == KindBadKey {
-			c, e := cut(p.Var)
-			p.Var = c + e
+			p.Var = "" // raw file text, may hold secrets: never printed
 		}
 	}
 	enc := json.NewEncoder(w)

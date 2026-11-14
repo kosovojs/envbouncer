@@ -106,25 +106,25 @@ func TestWriteTextEnvFileGroup(t *testing.T) {
 	want := `envbouncer: 4 problems (warn-only, continuing)
 
 invalid
-  X       string  both X and X_FILE set
+  X              string  both X and X_FILE set
 env file
-  "1BAD"  .env:2  invalid key name
-  PORT    .env:1  duplicate key
-  PORT    .env:3  duplicate key
+  (invalid key)  .env:2  invalid key name
+  PORT           .env:1  duplicate key
+  PORT           .env:3  duplicate key
 `
 	if b.String() != want {
 		t.Errorf("got\n%s\nwant\n%s", b.String(), want)
 	}
 }
 
-// A bad-key name is raw text from the file: escaped and cut at 60 runes in both formats.
-func TestBadKeyNameTruncated(t *testing.T) {
-	raw := "\x1b[31m" + strings.Repeat("é", 70) // 5 + 70 runes
+// A bad-key name is raw text from the file and may hold a secret: never printed.
+func TestBadKeyNameNeverPrinted(t *testing.T) {
+	raw := "postgres://u:S3CR3T@h/db?sslmode=require"
 	rep := Report{Checked: 1, Problems: []Problem{{Var: raw, Kind: KindBadKey, Message: "invalid key name", Source: ".env", Line: 4}}}
 
 	var b strings.Builder
 	WriteText(&b, rep, "", false)
-	want := "envbouncer: 1 problem\n\nenv file\n  \"\\x1b[31m" + strings.Repeat("é", 55) + "\"…  .env:4  invalid key name\n"
+	want := "envbouncer: 1 problem\n\nenv file\n  (invalid key)  .env:4  invalid key name\n"
 	if b.String() != want {
 		t.Errorf("text got %q want %q", b.String(), want)
 	}
@@ -133,19 +133,12 @@ func TestBadKeyNameTruncated(t *testing.T) {
 	if err := WriteJSON(&b, rep); err != nil {
 		t.Fatal(err)
 	}
-	want = `{"ok":false,"warnOnly":false,"checked":1,"problems":[{"var":"\u001b[31m` + strings.Repeat("é", 55) + `…","kind":"bad-key","message":"invalid key name","source":".env","line":4}]}` + "\n"
+	want = `{"ok":false,"warnOnly":false,"checked":1,"problems":[{"var":"","kind":"bad-key","message":"invalid key name","source":".env","line":4}]}` + "\n"
 	if b.String() != want {
 		t.Errorf("json got %q want %q", b.String(), want)
 	}
 	if rep.Problems[0].Var != raw {
 		t.Error("input report was mutated")
-	}
-
-	// short names are untouched in JSON
-	b.Reset()
-	WriteJSON(&b, Report{Problems: []Problem{{Var: "1BAD", Kind: KindBadKey, Message: "m"}}})
-	if !strings.Contains(b.String(), `"var":"1BAD"`) {
-		t.Error(b.String())
 	}
 }
 
