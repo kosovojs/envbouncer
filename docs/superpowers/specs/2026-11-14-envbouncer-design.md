@@ -1,4 +1,4 @@
-# envgate — design
+# envbouncer — design
 
 Status: draft for review · 2026-11-14
 
@@ -6,7 +6,7 @@ Status: draft for review · 2026-11-14
 
 A single static Go binary that checks environment variables against a schema and fails loudly when they're wrong. Main use: as a Docker `ENTRYPOINT` wrapper. It validates the container env, then `exec`s the app, so a container with bad config never starts. It also works standalone (CI, local `.env` files).
 
-Why: an app with `PORT=banana`, `DATABASE_URL=` or `API_KEY=changeme` fails deep inside its runtime, far from the cause. envgate moves that failure to second zero, with one clear report listing every problem.
+Why: an app with `PORT=banana`, `DATABASE_URL=` or `API_KEY=changeme` fails deep inside its runtime, far from the cause. envbouncer moves that failure to second zero, with one clear report listing every problem.
 
 Inspiration: [BinaryBard27/env-check](https://github.com/BinaryBard27/env-check) (the validation part only). Ideas are also taken from varlock (`@type=port(min=1024)` options, presets), envalid (bool vocabulary, grouped error report), caarlos0/env (collect all errors, required vs notEmpty), go-envconfig (`key,opt=val` grammar), dotenv-linter (file validity checks) and gosu/chamber (exec handoff).
 
@@ -24,7 +24,7 @@ Inspiration: [BinaryBard27/env-check](https://github.com/BinaryBard27/env-check)
 
 **Non-goals (v1)**
 - Drift detection, comparing env files, cross-environment rules.
-- Loading `.env` files into the app's env (envgate is a gate, not a loader).
+- Loading `.env` files into the app's env (envbouncer is a gate, not a loader).
 - Applying `default` values to the app's env.
 - Process supervision: signal forwarding, zombie reaping (use `docker run --init` / tini).
 - Cross-variable rules (`requiredWhen`, `if/then`), plugins, remote schemas, encryption.
@@ -52,9 +52,9 @@ The user picked B. Their main reason for wanting JSON Schema was familiarity, no
 ## 4. CLI
 
 ```
-envgate [check] [flags] [RULE...] [-- CMD [ARGS...]]
-envgate init   [--from FILE | --from-env [--prefix P]] [-o FILE [--force]]
-envgate version
+envbouncer [check] [flags] [RULE...] [-- CMD [ARGS...]]
+envbouncer init   [--from FILE | --from-env [--prefix P]] [-o FILE [--force]]
+envbouncer version
 ```
 
 `check` is the default subcommand. Rules always contain `:`, so they can't collide with subcommand names.
@@ -63,15 +63,15 @@ envgate version
 
 | flag | env var | meaning |
 |---|---|---|
-| `-s, --schema FILE` | `ENVGATE_SCHEMA` | schema file. If neither is given and there are no inline rules, look for `env.schema.yaml`, `env.schema.yml`, `env.schema.json` in cwd. No schema and no rules → exit 2 |
+| `-s, --schema FILE` | `ENVBOUNCER_SCHEMA` | schema file. If neither is given and there are no inline rules, look for `env.schema.yaml`, `env.schema.yml`, `env.schema.json` in cwd. No schema and no rules → exit 2 |
 | `--env-file FILE` | | validate this file *instead of* the process env. Not allowed together with `-- CMD` |
-| `--resolve-files` | `ENVGATE_RESOLVE_FILES=1` | `*_FILE` resolution (§8) |
+| `--resolve-files` | `ENVBOUNCER_RESOLVE_FILES=1` | `*_FILE` resolution (§8) |
 | `--normalize` | | exec mode only: pass normalized values to the app (§9) |
-| `--warn-only` | `ENVGATE_WARN_ONLY=1` | report validation failures, but exit 0 / exec anyway |
+| `--warn-only` | `ENVBOUNCER_WARN_ONLY=1` | report validation failures, but exit 0 / exec anyway |
 | `--format text\|json` | | output format, default `text` |
 | `-q, --quiet` | | no output on success |
 
-Flags win over their env vars. Boolean env vars accept the non-strict bool vocabulary (§6). All `ENVGATE_*` vars are removed from the child env before exec.
+Flags win over their env vars. Boolean env vars accept the non-strict bool vocabulary (§6). All `ENVBOUNCER_*` vars are removed from the child env before exec.
 
 Inline rules and schema-file rules combine. An inline rule for a var that's also in the file **replaces** the file's rule entirely.
 
@@ -130,7 +130,7 @@ Examples:
 YAML (JSON parses too, since it's a YAML subset). The top level maps var name → rule. A rule is either a **string** (the inline `typeexpr`) or an **object**. Keys starting with `$` are reserved (`$schema` for editors). Any other non-var key is an error.
 
 ```yaml
-$schema: ./envgate.schema.json        # optional, editor support
+$schema: ./envbouncer.schema.json        # optional, editor support
 PORT: port(min=1024)
 LOG_LEVEL?: enum(debug, info, warn, ci)
 DATABASE_URL: postgres-url
@@ -144,7 +144,7 @@ CACHE_KEY_PREFIX: string(secret=false)
 
 The object form keys are `type`, the generic options (§6.1) and that type's options (§6.2). `required: false` is the same as the `?` suffix. `required: true` is the default and may be written for clarity. Enum members go in `values: [a, b]`. Nested types (`list.of`) take a string or an object.
 
-The repo ships `envgate.schema.json`, a JSON Schema describing this file format (string-form rules are validated only loosely, by pattern).
+The repo ships `envbouncer.schema.json`, a JSON Schema describing this file format (string-form rules are validated only loosely, by pattern).
 
 ## 6. Types
 
@@ -197,7 +197,7 @@ Presets are just types with tuned defaults. A user's options override the preset
 - URL-typed values always mask the userinfo password: `postgres://app:****@db:5432/app`. If a URL-typed value **fails to parse**, it is hidden entirely (`value hidden (unparseable URL)`), because the password can't be located.
 - `.env` parse errors and findings report `file:line` and the key, never the line's content.
 - **Lists:** a list value is **never** printed, whole or per element. Element errors cite the index only: `element #2: out of range 1..65535`. A list is secret if either the list or its `of` type is secret, or detection marks the name.
-- Every message is built by envgate from the rule, never by echoing a parser's error string. Go's `url.Parse` and `strconv` errors embed the input, so they must not be passed through.
+- Every message is built by envbouncer from the rule, never by echoing a parser's error string. Go's `url.Parse` and `strconv` errors embed the input, so they must not be passed through.
 - The JSON output follows the same rules.
 
 ## 8. `*_FILE` resolution (`--resolve-files`)
@@ -221,7 +221,7 @@ Nothing else is normalized. Durations, URLs and numbers could change meaning or 
 
 ## 10. `.env` file parsing (`--env-file`, `init --from`)
 
-envgate's own parser (no third-party dotenv lib), dotenv/compose semantics:
+envbouncer's own parser (no third-party dotenv lib), dotenv/compose semantics:
 - `KEY=VALUE` lines with an optional `export ` prefix. Blank lines and full-line `#` comments are ignored. Whitespace around the key and the `=` is allowed and trimmed.
 - **Unquoted values:** surrounding whitespace is trimmed, and ` #…` (whitespace then `#`) starts a comment. `${VAR}` and `$VAR` are expanded.
 - **Single-quoted values:** literal, can span lines.
@@ -242,17 +242,17 @@ Triggered by `-- CMD [ARGS…]`. It follows the gosu/chamber pattern:
 2. Resolve `CMD` with `exec.LookPath` **before** validating. Not found → 127, not executable → 126, with the message on stderr. Keep Go's refusal to run a `PATH` match in the current directory (`exec.ErrDot`).
 3. During validation, install a SIGTERM/SIGINT handler that exits `128+N`. As PID 1 we have no default handlers, and `docker stop` would otherwise hang.
 4. Validate. On failure without `--warn-only`, print the report and exit 1.
-5. Build the child env: start from `os.Environ()`, apply `*_FILE` resolution and normalization if enabled, and remove `ENVGATE_*`. Nothing else is added.
+5. Build the child env: start from `os.Environ()`, apply `*_FILE` resolution and normalization if enabled, and remove `ENVBOUNCER_*`. Nothing else is added.
 6. `signal.Reset()`, then `syscall.Exec(resolvedPath, [CMD as typed, ARGS…], env)`. No fork, no shell. The app becomes PID 1 with the same stdio/TTY.
 7. If `syscall.Exec` itself fails → print the error, exit 126.
 
-Docs recommend `docker run --init`, or `ENTRYPOINT ["tini","--","envgate",…,"--","app"]`, for zombie reaping. Example Dockerfile:
+Docs recommend `docker run --init`, or `ENTRYPOINT ["tini","--","envbouncer",…,"--","app"]`, for zombie reaping. Example Dockerfile:
 
 ```dockerfile
-COPY --from=envgate /envgate /usr/local/bin/envgate
-COPY env.schema.yaml /etc/envgate/env.schema.yaml
-ENV ENVGATE_SCHEMA=/etc/envgate/env.schema.yaml
-ENTRYPOINT ["envgate", "--resolve-files", "--"]
+COPY --from=envbouncer /envbouncer /usr/local/bin/envbouncer
+COPY env.schema.yaml /etc/envbouncer/env.schema.yaml
+ENV ENVBOUNCER_SCHEMA=/etc/envbouncer/env.schema.yaml
+ENTRYPOINT ["envbouncer", "--resolve-files", "--"]
 CMD ["/app/server"]
 ```
 
@@ -266,7 +266,7 @@ Text goes to stderr. Colour only when stderr is a TTY and `NO_COLOR` is unset. E
 The type column shows the type name only (`port`), not its options.
 
 ```
-envgate: 3 problems (schema: /etc/envgate/env.schema.yaml)
+envbouncer: 3 problems (schema: /etc/envbouncer/env.schema.yaml)
 
 missing
   DATABASE_URL   postgres-url      not set
@@ -275,7 +275,7 @@ invalid
   PORT           port              "80800" out of range 1..65535
 ```
 
-On success: `envgate: ok (12 vars checked)` on stderr, unless `-q`. With `--warn-only`, the header says `envgate: 3 problems (warn-only, continuing)`.
+On success: `envbouncer: ok (12 vars checked)` on stderr, unless `-q`. With `--warn-only`, the header says `envbouncer: 3 problems (warn-only, continuing)`.
 
 `--format json` writes to **stdout**, but in exec mode it writes to **stderr**, so the app's stdout stays clean. Text output is suppressed:
 ```json
@@ -285,7 +285,7 @@ On success: `envgate: ok (12 vars checked)` on stderr, unless `-q`. With `--warn
 ```
 `kind` is one of `missing invalid duplicate bad-key file-conflict file-unreadable` (NUL content counts as `file-unreadable`). Schema/usage errors (exit 2) are plain text on stderr in both formats.
 
-## 13. `envgate init`
+## 13. `envbouncer init`
 
 Drafts a schema from values. **Values are never written**, only types.
 
@@ -303,7 +303,7 @@ Drafts a schema from values. **Values are never written**, only types.
   8. JSON object/array (starts with `{` or `[`) and valid → `json`
   9. otherwise → `string`
 - Secrets aren't annotated, because name detection already covers them.
-- Output: YAML on stdout, keys in source order (file) or sorted (env), with a header comment: `# generated by envgate init from <source> — review before use`. `-o FILE` writes the file and refuses to overwrite without `--force`.
+- Output: YAML on stdout, keys in source order (file) or sorted (env), with a header comment: `# generated by envbouncer init from <source> — review before use`. `-o FILE` writes the file and refuses to overwrite without `--force`.
 
 ## 14. Constraints & build
 
@@ -317,7 +317,7 @@ Drafts a schema from values. **Values are never written**, only types.
 **User decided:** approach B; same syntax inline and in the file; varlock-style tunable presets including DB URL flavours; exec mode, secure and best-practice; check-only by default; `--resolve-files` opt-in, with a way to have a literal `*_FILE` var; `bool(strict)`; opt-in normalization; auto-secret by name *words*, overridable; an `init` command from `.env` or the env; no drift or file comparison.
 
 **My calls (open to correction):**
-- Name `envgate`. Required by default with `?` for optional. `check` is the default subcommand.
+- Name `envbouncer`. Required by default with `?` for optional. `check` is the default subcommand.
 - Empty = missing; values never trimmed.
 - `--env-file` replaces the process env (no merging), and is not allowed with exec.
 - `--warn-only` doesn't cover schema errors.
@@ -329,4 +329,4 @@ Drafts a schema from values. **Values are never written**, only types.
 
 ## 16. Left to the builder
 
-Package layout, YAML library choice, test organization (table tests per type, parser tests, golden output tests, an exec test that runs the built binary against `/bin/sh -c`), module path (placeholder `github.com/edgars/envgate`), release tooling (out of scope for v1), and the wording of error messages within the §12 shape.
+Package layout, YAML library choice, test organization (table tests per type, parser tests, golden output tests, an exec test that runs the built binary against `/bin/sh -c`), module path (placeholder `github.com/edgars/envbouncer`), release tooling (out of scope for v1), and the wording of error messages within the §12 shape.
