@@ -72,6 +72,8 @@ Push a tag: `git tag v0.2.0 && git push origin v0.2.0`. That builds and pushes t
 
 Both workflows can also be run by hand from the Actions tab. Run on a tag, they publish like a tag push; run on a branch, binaries are only workflow artifacts. A manual Docker run on a branch only gets `<branch>` and `sha-<commit>` tags. On a stable tag it also moves `latest`, so only re-run the newest tag by hand.
 
+`e2e/image.sh <image> [version]` runs the image tests; CI runs them on amd64 and arm64 after each push.
+
 ## Build
 
 Static builds (there is no Makefile; releases are built by `.github/workflows/release.yml`):
