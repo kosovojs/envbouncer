@@ -31,7 +31,7 @@
 
 1. `.env` and process-env values containing `#` without whitespace before it, or `=` (`PASS=abc#123`, `URL=http://h/#f`, `TOKEN=YWJj==`): kept verbatim. Tests: Task 4 `TestParse` rows, Task 7 `TestCheckValueWithEquals`.
 2. `.env` files edited on Windows (CRLF line endings, UTF-8 BOM): parsed exactly like LF files, with no `\r` in values. Tests: Task 4 `TestParse` rows.
-3. A credentialed URL in a var whose type is not a URL type (`DSN: string(min=99)` = `postgres://u:pw@h/db`) fails validation: the password is still masked. If the URL does not parse (`postgres://u:pw@h:bad/db`), the value is hidden entirely, for any type (spec §7) **[plan call]**. Tests: Task 5 `TestDescribe` rows, Task 7 `TestCheckNeverLeaksSecrets`.
+3. A credentialed URL in a var whose type is not a URL type (`DSN: string(min=99)` = `postgres://u:pw@h/db`) fails validation: the password is still masked. If the URL does not parse, the value is hidden entirely when the type is URL-family or the value contains `://` (spec §7). Tests: Task 5 `TestDescribe` rows, Task 7 `TestCheckNeverLeaksSecrets`.
 4. Long or multibyte values in messages: cut at 60 runes (never mid-rune), control characters escaped. Tests: Task 5 `TestDescribe` rows.
 5. Flags written after inline rules (`envbouncer 'PORT: port' -q`), which is easy to do when editing a Dockerfile `CMD`: still parsed as flags **[plan call]**. Test: Task 7 `TestCheckFlagsAfterRules`.
 6. Rejected or hidden by design: `-q` on success prints nothing in either format; durations need a unit (`0`, `-0`, `+0` are rejected, also as `min`/`max`); YAML anchors and aliases are schema errors; a var's `default` is shown in invalid-value messages and JSON but never for secret vars. Tests: Task 7 `TestCheckOK`, Task 2 `TestValidate`/`TestBuildErrors`, Task 3 `TestLoadFileErrors`, Task 6 `TestRunMissingEmpty`.
@@ -864,7 +864,7 @@ func WriteJSON(w io.Writer, rep Report) error
 - `Describe`, in this order:
   1. secret → `value hidden (secret): ` + msg.
   2. `list` → msg only (list values are never printed).
-  3. `u, err := url.Parse(value)`. On error, if `strings.Contains(value, "://")`, for **any** type → `value hidden (unparseable URL)` (spec §7: a credentialed URL that won't parse can't be masked, so it is hidden whole) **[plan call]**. A parse error without `://` shows the value as usual.
+  3. `u, err := url.Parse(value)`. On error, if `r.Type` is a URL-family type (`url postgres-url mysql-url redis-url amqp-url`) **or** `strings.Contains(value, "://")` → `value hidden (unparseable URL)`. This is spec §7: a URL that won't parse can't be masked, so it's hidden whole. Example: `DB: postgres-url` = `//u:hunter2@h:bad/db` is hidden. Any other parse error shows the value as usual.
   4. If it parsed and `u.User` has a password, the shown value is `strings.Replace(u.Redacted(), ":xxxxx@", ":****@", 1)`. This applies to any type.
   5. Return `quote(shown) + " " + msg`. `quote` keeps the first 60 runes, applies `strconv.Quote`, and appends `…` if anything was cut.
 - Both writers sort a copy of `Problems` by group (missing; then invalid, file-conflict, file-unreadable; then duplicate, bad-key), then by `Var`, then by `Line`.
@@ -917,6 +917,7 @@ func TestDescribe(t *testing.T) {
 		{"DB: postgres-url", false, "postgres://app:hunter2@db:5432/app", "m", `"postgres://app:****@db:5432/app" m`},
 		{"DB: redis-url", false, "redis://:hunter2@cache", "m", `"redis://:****@cache" m`},
 		{"DB: postgres-url", false, "postgres://app:hunter2@db:bad/app", "unparseable URL", "value hidden (unparseable URL)"},
+		{"DB: postgres-url", false, "//u:hunter2@h:bad/db", "unparseable URL", "value hidden (unparseable URL)"},
 		{"DSN: string(min=99)", false, "postgres://u:hunter2@h/db", "m", `"postgres://u:****@h/db" m`},
 		{"DSN: string(min=99)", false, "postgres://u:hunter2@h:bad/db", "m", "value hidden (unparseable URL)"},
 		{"P: list(of=port)", false, "80,99999", "element #2: out of range 1..65535", "element #2: out of range 1..65535"},
@@ -1383,7 +1384,8 @@ func TestCheckNeverLeaksSecrets(t *testing.T) {
 	t.Setenv("MY_TOKEN", m)
 	t.Setenv("DSN", "postgres://u:"+m+"@db/x")
 	t.Setenv("BAD_DSN", "postgres://u:"+m+"@h:bad/db")
-	rules := []string{"API_KEY: int", "DB_URL: postgres-url", "HOSTS: list(of=port)", "MY_TOKEN: string(min=99)", "DSN: string(min=99)", "BAD_DSN: string(min=99)"}
+	t.Setenv("BAD_PG", "//u:"+m+"@h:bad/db")
+	rules := []string{"API_KEY: int", "DB_URL: postgres-url", "HOSTS: list(of=port)", "MY_TOKEN: string(min=99)", "DSN: string(min=99)", "BAD_DSN: string(min=99)", "BAD_PG: postgres-url"}
 	for _, f := range []string{"text", "json"} {
 		code, out, errs := runT(t, append([]string{"--format", f}, rules...)...)
 		if code != 1 || strings.Contains(out+errs, m) { t.Errorf("%s leaks: %s%s", f, out, errs) }
