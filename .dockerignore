@@ -1,0 +1,6 @@
+.git
+ref
+dist
+docs
+*.md
+envbouncer
