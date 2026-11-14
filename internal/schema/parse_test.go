@@ -66,3 +66,21 @@ func TestParseExpr(t *testing.T) {
 		t.Error("empty expr: want error")
 	}
 }
+
+func TestParseErrorMessages(t *testing.T) {
+	tests := []struct{ in, want string }{
+		{"port('a'é)", `"é"`},
+		{"port(\vmin=1)", `control character`},
+		{strings.Repeat("list(of=", 10) + "port" + strings.Repeat(")", 10), "nesting too deep"},
+	}
+	for _, tt := range tests {
+		_, err := ParseExpr(tt.in)
+		if err == nil || !strings.Contains(err.Error(), tt.want) {
+			t.Errorf("ParseExpr(%q) err = %v; want containing %q", tt.in, err, tt.want)
+		}
+	}
+	// depth 8 is still fine.
+	if _, err := ParseExpr(strings.Repeat("list(of=", 7) + "port" + strings.Repeat(")", 7)); err != nil {
+		t.Errorf("depth 8: %v", err)
+	}
+}

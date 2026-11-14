@@ -3,6 +3,7 @@ package schema
 import (
 	"fmt"
 	"strings"
+	"unicode/utf8"
 )
 
 // Expr is an untyped type expression: TYPE [ '(' args ')' ].
@@ -38,7 +39,7 @@ func ParseRule(s string) (name string, optional bool, e Expr, err error) {
 
 // ParseExpr parses a typeexpr; surrounding whitespace is ignored.
 func ParseExpr(s string) (Expr, error) {
-	p := &parser{s: strings.TrimSpace(s)}
+	p := &parser{s: strings.Trim(s, ws)}
 	e, err := p.expr()
 	if err != nil {
 		return Expr{}, err
@@ -63,9 +64,15 @@ func validName(s string) bool {
 
 // parser is a recursive-descent parser; the grammar is ASCII, so it indexes bytes.
 type parser struct {
-	s string
-	i int
+	s     string
+	i     int
+	depth int
 }
+
+const ws = " \t\r\n" // the one whitespace set, for skipping and trimming
+
+// ponytail: depth cap; spec only needs list(of=T(...)). Also bounds error re-wrapping.
+const maxDepth = 8
 
 func (p *parser) peek() byte {
 	if p.i < len(p.s) {
@@ -75,7 +82,7 @@ func (p *parser) peek() byte {
 }
 
 func (p *parser) skipWS() {
-	for p.i < len(p.s) && strings.IndexByte(" \t\r\n", p.s[p.i]) >= 0 {
+	for p.i < len(p.s) && strings.IndexByte(ws, p.s[p.i]) >= 0 {
 		p.i++
 	}
 }
@@ -95,6 +102,10 @@ func (p *parser) ident() string {
 }
 
 func (p *parser) expr() (Expr, error) {
+	if p.depth++; p.depth > maxDepth {
+		return Expr{}, fmt.Errorf("nesting too deep")
+	}
+	defer func() { p.depth-- }()
 	t := p.ident()
 	if t == "" {
 		if p.i >= len(p.s) {
@@ -128,7 +139,8 @@ func (p *parser) expr() (Expr, error) {
 		case p.i >= len(p.s):
 			return Expr{}, fmt.Errorf("missing ')' to close %s(", t)
 		default:
-			return Expr{}, fmt.Errorf("unexpected %q in %s(...), want ',' or ')'", string(c), t)
+			r, _ := utf8.DecodeRuneInString(p.s[p.i:])
+			return Expr{}, fmt.Errorf("unexpected %q in %s(...), want ',' or ')'", string(r), t)
 		}
 	}
 }
@@ -170,11 +182,13 @@ func (p *parser) arg() (Arg, error) {
 	// Bare: up to ',' or ')'.
 	for p.i < len(p.s) && p.s[p.i] != ',' && p.s[p.i] != ')' {
 		if c := p.s[p.i]; c == '(' || c == '\'' || c == '"' {
-			return a, fmt.Errorf("unexpected %q in unquoted value %q", string(c), strings.TrimSpace(p.s[save:]))
+			return a, fmt.Errorf("unexpected %q in unquoted value %q", string(c), strings.Trim(p.s[save:], ws))
+		} else if c < ' ' && strings.IndexByte(ws, c) < 0 || c == 0x7f {
+			return a, fmt.Errorf("unexpected control character %q in value", string(rune(c)))
 		}
 		p.i++
 	}
-	a.Value = strings.TrimSpace(p.s[save:p.i])
+	a.Value = strings.Trim(p.s[save:p.i], ws)
 	if a.Value == "" {
 		if a.Key != "" {
 			return a, fmt.Errorf("empty value for %q (use '' for an empty string)", a.Key)
