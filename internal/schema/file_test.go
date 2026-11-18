@@ -110,6 +110,7 @@ func TestLoadFileErrors(t *testing.T) {
 		{"X: {type: int, values: []}\n", `unknown option "values"`},
 		{"X: {values: [], type: int}\n", `unknown option "values"`},
 		{"X: {type: string, values: [a]}\n", `unknown option "values"`},
+		{"X: {type: bogus, values: []}\n", `unknown type "bogus"`},
 		{"- PORT\n", "mapping"},
 		{"X: port(\n", "X"},
 		{"$schema: a\n$schema: b\nX: string\n", `duplicate key "$schema"`},

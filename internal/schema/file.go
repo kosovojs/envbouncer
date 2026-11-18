@@ -204,7 +204,7 @@ func (l *loader) object(m *yaml.Node, top bool) (e Expr, req *bool, err error) {
 	if !hasType {
 		return e, nil, l.errf(m, `missing "type"`)
 	}
-	if valuesNode != nil && e.Type != "enum" { // not caught by Build when the list is empty
+	if _, known := types[e.Type]; known && valuesNode != nil && e.Type != "enum" { // not caught by Build when the list is empty; unknown types are left to Build
 		return e, nil, l.errf(valuesNode, "unknown option \"values\" for type %s", e.Type)
 	}
 	return e, req, nil
