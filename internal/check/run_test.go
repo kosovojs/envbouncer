@@ -32,7 +32,7 @@ func TestRunMissingEmpty(t *testing.T) {
 		{Var: "P", Type: "port", Kind: KindInvalid, Message: `" 8080" not an integer`},
 		{Var: "K", Type: "string", Kind: KindInvalid, Message: `"short" shorter than 32 characters — Stripe key`},
 		{Var: "API_KEY", Type: "string", Kind: KindInvalid, Message: "value hidden (secret): shorter than 32 characters"},
-		{Var: "D", Type: "int", Kind: KindInvalid, Message: `"x" not an integer (default: 5)`, Default: &five},
+		{Var: "D", Type: "int", Kind: KindInvalid, Message: `"x" not an integer (default: "5")`, Default: &five},
 		{Var: "S_TOKEN", Type: "string", Kind: KindInvalid, Message: "value hidden (secret): shorter than 9 characters"},
 	}
 	if !reflect.DeepEqual(res.Problems, want) || res.Checked != 11 || len(res.Set) != 0 {
@@ -127,7 +127,7 @@ func TestRunDefaultRedaction(t *testing.T) {
 		want string
 		def  *string
 	}{
-		{`DB: postgres-url(db, default="postgres://app:S3CR3T@db")`, `(default: postgres://app:****@db)`, &masked},
+		{`DB: postgres-url(db, default="postgres://app:S3CR3T@db")`, `(default: "postgres://app:****@db")`, &masked},
 		{`DB: url(default="https://h/x?api_key=S3CR3T")`, "", nil},
 		{`DB: url(default="https://h:bad/S3CR3T@x")`, "", nil},
 		{`DB: string(min=99, default="app:S3CR3T@tcp(db)/x")`, "", nil},
@@ -139,5 +139,14 @@ func TestRunDefaultRedaction(t *testing.T) {
 			strings.Contains(p.Message, "(default:") != (tt.want != "") || !strings.Contains(p.Message, tt.want) {
 			t.Errorf("%s: %+v", tt.rule, p)
 		}
+	}
+}
+
+func TestRunDefaultEscaped(t *testing.T) {
+	rs := rules(t, "X: string(min=99)")
+	rs[0].Default = new("a\"b\nc")
+	res := Run(rs, map[string]string{"X": "x"}, Options{})
+	if m := res.Problems[0].Message; !strings.HasSuffix(m, `(default: "a\"b\nc")`) {
+		t.Errorf("%q", m)
 	}
 }

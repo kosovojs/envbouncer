@@ -182,8 +182,8 @@ func TestWriteJSON(t *testing.T) {
 	}
 	b.Reset()
 	five := "5"
-	WriteJSON(&b, Report{Checked: 1, Problems: []Problem{{Var: "N", Type: "int", Kind: KindInvalid, Message: `"x" not an integer (default: 5)`, Default: &five}}})
-	want = `{"ok":false,"warnOnly":false,"checked":1,"problems":[{"var":"N","type":"int","kind":"invalid","message":"\"x\" not an integer (default: 5)","default":"5"}]}` + "\n"
+	WriteJSON(&b, Report{Checked: 1, Problems: []Problem{{Var: "N", Type: "int", Kind: KindInvalid, Message: `"x" not an integer (default: "5")`, Default: &five}}})
+	want = `{"ok":false,"warnOnly":false,"checked":1,"problems":[{"var":"N","type":"int","kind":"invalid","message":"\"x\" not an integer (default: \"5\")","default":"5"}]}` + "\n"
 	if b.String() != want {
 		t.Errorf("got %s", b.String())
 	}
