@@ -216,6 +216,9 @@ func TestURLSecondCredentialHidden(t *testing.T) {
 		"postgres://u:pw@db/app#x:leak@y",
 		"postgres://u:pw@db/a:leak@b",
 		"postgres://u:pw@db/app?next=http%3A%2F%2Fa%3Aleak%40b",
+		"postgres://u:pw@db/app?next=https%3A%2F%2Fa%3Aleak%40db&d=50%",
+		"https://h/?next=https%3A%2F%2Fa%3Aleak%40db&d=50%",
+		"https://h/?next=a%253Aleak%2540db",
 	} {
 		rs := rules(t, "DB: string(min=999, default="+strconv.Quote(v)+")")
 		res := Run(rs, map[string]string{"DB": v}, Options{})
@@ -232,6 +235,18 @@ func TestURLSecondCredentialHidden(t *testing.T) {
 			if strings.Contains(out, "leak") || strings.Contains(out, ":pw@") || strings.Contains(out, "pw@") {
 				t.Errorf("%s: output leaks: %q", v, out)
 			}
+		}
+	}
+}
+
+func TestOpaqueAndStrayPercentCredentialHidden(t *testing.T) {
+	for _, c := range []struct{ rule, v string }{
+		{"R: redis-url", "redis:u%3Aleak%40host"},
+		{"S: string(min=999)", "postgres%3A%2F%2Fu%3Aleak%40h 100%"},
+	} {
+		rs := rules(t, c.rule)
+		if d := Describe(rs[0], false, c.v, "m"); strings.Contains(d, "leak") {
+			t.Errorf("%s: Describe leaks: %q", c.v, d)
 		}
 	}
 }

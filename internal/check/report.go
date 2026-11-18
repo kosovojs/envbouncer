@@ -101,14 +101,23 @@ func quote(s string) string {
 	return strconv.Quote(c) + e
 }
 
-// credLike: a ":" before the last "@", in s or its percent-decoded form.
+// credLike: a ":" before the last "@", in s or after lenient percent-decoding of
+// %3A, %40 and %25 (so stray "%" or double encoding can't dodge it).
 func credLike(s string) bool {
-	if d, err := url.QueryUnescape(s); err == nil && d != s && credLike(d) {
-		return true
+	for range 4 {
+		if i := strings.LastIndex(s, "@"); i >= 0 && strings.Contains(s[:i], ":") {
+			return true
+		}
+		d := credDecoder.Replace(s)
+		if d == s {
+			return false
+		}
+		s = d
 	}
-	i := strings.LastIndex(s, "@")
-	return i >= 0 && strings.Contains(s[:i], ":")
+	return true // ponytail: >4 encoding layers, hide rather than keep decoding
 }
+
+var credDecoder = strings.NewReplacer("%3A", ":", "%3a", ":", "%40", "@", "%25", "%")
 
 // redact returns value with URL passwords masked, or why!="" if it cannot be shown safely.
 func redact(r *schema.Rule, value string) (shown, why string) {
@@ -129,7 +138,7 @@ func redact(r *schema.Rule, value string) (shown, why string) {
 			}
 			shown = strings.Replace(u.Redacted(), ":xxxxx@", ":****@", 1)
 		}
-		if credLike(u.EscapedPath()) || credLike(u.RawQuery) || credLike(u.Fragment) { // a second user:pw@ hidden in path/query/fragment
+		if credLike(u.Opaque) || credLike(u.EscapedPath()) || credLike(u.RawQuery) || credLike(u.Fragment) { // a second user:pw@ hidden in opaque/path/query/fragment
 			return "", "possible credentials"
 		}
 		return shown, ""
