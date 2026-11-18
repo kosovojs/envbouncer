@@ -101,6 +101,15 @@ func quote(s string) string {
 	return strconv.Quote(c) + e
 }
 
+// credLike: a ":" before the last "@", in s or its percent-decoded form.
+func credLike(s string) bool {
+	if d, err := url.QueryUnescape(s); err == nil && d != s && credLike(d) {
+		return true
+	}
+	i := strings.LastIndex(s, "@")
+	return i >= 0 && strings.Contains(s[:i], ":")
+}
+
 // redact returns value with URL passwords masked, or why!="" if it cannot be shown safely.
 func redact(r *schema.Rule, value string) (shown, why string) {
 	shown = value
@@ -120,9 +129,12 @@ func redact(r *schema.Rule, value string) (shown, why string) {
 			}
 			shown = strings.Replace(u.Redacted(), ":xxxxx@", ":****@", 1)
 		}
+		if credLike(u.RawQuery) || credLike(u.Fragment) { // a second user:pw@ hidden in query/fragment
+			return "", "possible credentials"
+		}
 		return shown, ""
 	}
-	if i := strings.LastIndex(value, "@"); i >= 0 && strings.Contains(value[:i], ":") { // DSN-style user:pw@host
+	if credLike(value) { // DSN-style user:pw@host
 		return "", "possible credentials"
 	}
 	if u, err := url.Parse(value); err == nil && u.User != nil {

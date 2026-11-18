@@ -1,6 +1,7 @@
 package check
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 
@@ -206,5 +207,30 @@ env file
 `
 	if b.String() != want {
 		t.Errorf("got\n%s\nwant\n%s", b.String(), want)
+	}
+}
+
+func TestURLSecondCredentialHidden(t *testing.T) {
+	for _, v := range []string{
+		"postgres://u:pw@db/app?next=http://a:leak@b",
+		"postgres://u:pw@db/app#x:leak@y",
+		"postgres://u:pw@db/app?next=http%3A%2F%2Fa%3Aleak%40b",
+	} {
+		rs := rules(t, "DB: string(min=999, default="+strconv.Quote(v)+")")
+		res := Run(rs, map[string]string{"DB": v}, Options{})
+		if len(res.Problems) != 1 {
+			t.Fatalf("%s: %+v", v, res.Problems)
+		}
+		if d := Describe(rs[0], false, v, "m"); strings.Contains(d, "leak") || strings.Contains(d, "pw") {
+			t.Errorf("%s: Describe leaks: %q", v, d)
+		}
+		var text, js strings.Builder
+		WriteText(&text, Report{Problems: res.Problems}, "", false)
+		WriteJSON(&js, Report{Problems: res.Problems})
+		for _, out := range []string{text.String(), js.String()} {
+			if strings.Contains(out, "leak") || strings.Contains(out, ":pw@") || strings.Contains(out, "pw@") {
+				t.Errorf("%s: output leaks: %q", v, out)
+			}
+		}
 	}
 }
