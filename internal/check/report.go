@@ -137,11 +137,6 @@ func redact(r *schema.Rule, value string) (shown, why string) {
 	if credLike(value) { // DSN-style user:pw@host
 		return "", "possible credentials"
 	}
-	if u, err := url.Parse(value); err == nil && u.User != nil {
-		if _, has := u.User.Password(); has {
-			shown = strings.Replace(u.Redacted(), ":xxxxx@", ":****@", 1)
-		}
-	}
 	return shown, ""
 }
 
