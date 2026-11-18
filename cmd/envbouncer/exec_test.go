@@ -180,3 +180,11 @@ func TestExecArgv0AsTyped(t *testing.T) {
 		t.Errorf("exit %d, argv = %q, stderr %q", code, out, errs)
 	}
 }
+
+func TestExecEmptyAndDotNamesNotFound(t *testing.T) {
+	for _, name := range []string{"", ".", ".."} {
+		if code, out, errs := runBin(t, "", nil, "X?: int", "--", name); code != 127 || out != "" || !strings.Contains(errs, "not found") {
+			t.Errorf("%q: %d %q %q", name, code, out, errs)
+		}
+	}
+}

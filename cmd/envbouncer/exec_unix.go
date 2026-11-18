@@ -80,7 +80,7 @@ func childEnv(environ []string, set map[string]string, unset []string) []string 
 // pathHas reports whether a file or directory called name exists in an absolute PATH entry:
 // LookPath folds "exists but not executable" into not-found, but the spec wants 126 for it.
 func pathHas(name string) bool {
-	if strings.Contains(name, "/") {
+	if name == "" || name == "." || name == ".." || strings.Contains(name, "/") { // not real file names: always not found
 		return false
 	}
 	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
