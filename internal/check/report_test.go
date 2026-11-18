@@ -214,6 +214,7 @@ func TestURLSecondCredentialHidden(t *testing.T) {
 	for _, v := range []string{
 		"postgres://u:pw@db/app?next=http://a:leak@b",
 		"postgres://u:pw@db/app#x:leak@y",
+		"postgres://u:pw@db/a:leak@b",
 		"postgres://u:pw@db/app?next=http%3A%2F%2Fa%3Aleak%40b",
 	} {
 		rs := rules(t, "DB: string(min=999, default="+strconv.Quote(v)+")")

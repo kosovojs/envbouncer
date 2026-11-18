@@ -256,7 +256,7 @@ invalid
   API_KEY       string        value hidden (secret): shorter than 32 characters — Stripe secret key
   LOG_LEVEL     enum          "trace" not one of debug, info, warn, error
   PORT          port          "80800" out of range 1024..65535
-  TIMEOUT       duration      "0" not a duration (unit required, e.g. 30s) (default: 30s)
+  TIMEOUT       duration      "0" not a duration (unit required, e.g. 30s) (default: "30s")
 ```
 
 ```

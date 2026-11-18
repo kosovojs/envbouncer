@@ -129,7 +129,7 @@ func redact(r *schema.Rule, value string) (shown, why string) {
 			}
 			shown = strings.Replace(u.Redacted(), ":xxxxx@", ":****@", 1)
 		}
-		if credLike(u.RawQuery) || credLike(u.Fragment) { // a second user:pw@ hidden in query/fragment
+		if credLike(u.EscapedPath()) || credLike(u.RawQuery) || credLike(u.Fragment) { // a second user:pw@ hidden in path/query/fragment
 			return "", "possible credentials"
 		}
 		return shown, ""
