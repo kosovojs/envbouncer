@@ -48,7 +48,7 @@ func TestValidate(t *testing.T) {
 		{"X: host", "256.1.1.1", "not a hostname or IP address"}, {"X: host", "1.2.3", "not a hostname or IP address"},
 		{"X: host", "123", "not a hostname or IP address"}, {"X: host", "1.2.3.4", ""},
 		{"X: host", "3com.example", ""}, {"X: host", "db1", ""},
-		{"X: host", "-db","not a hostname or IP address"}, {"X: host", "db_1", "not a hostname or IP address"},
+		{"X: host", "-db", "not a hostname or IP address"}, {"X: host", "db_1", "not a hostname or IP address"},
 		{"X: host", "a..b", "not a hostname or IP address"}, {"X: host", strings.Repeat("a", 64), "not a hostname or IP address"},
 		{"X: ip", "10.0.0.1", ""}, {"X: ip", "::1", ""}, {"X: ip", "10.0.0.256", "not an IP address"},
 		{"X: ip(version=4)", "::1", "not an IPv4 address"}, {"X: ip(version=6)", "1.2.3.4", "not an IPv6 address"},
