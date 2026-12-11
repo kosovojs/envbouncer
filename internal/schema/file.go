@@ -157,6 +157,9 @@ func (l *loader) object(m *yaml.Node, top bool) (e Expr, req *bool, err error) {
 			return e, nil, l.errf(k, "duplicate key %q", key)
 		}
 		seen[key] = true
+		if v.Kind == yaml.ScalarNode && v.Tag == "!!null" {
+			return e, nil, l.errf(v, "option %q must not be null", key)
+		}
 		scalar := v.Kind == yaml.ScalarNode
 		switch {
 		case key == "type":
@@ -175,7 +178,7 @@ func (l *loader) object(m *yaml.Node, top bool) (e Expr, req *bool, err error) {
 			}
 			valuesNode = k
 			for _, c := range v.Content {
-				if c.Kind != yaml.ScalarNode {
+				if c.Kind != yaml.ScalarNode || c.Tag == "!!null" {
 					return e, nil, l.errf(c, `"values" members must be strings`)
 				}
 				e.Args = append(e.Args, Arg{Value: c.Value, Quoted: true})
@@ -183,7 +186,7 @@ func (l *loader) object(m *yaml.Node, top bool) (e Expr, req *bool, err error) {
 		case key == "schemes" && v.Kind == yaml.SequenceNode:
 			var ss []string
 			for _, c := range v.Content {
-				if c.Kind != yaml.ScalarNode {
+				if c.Kind != yaml.ScalarNode || c.Tag == "!!null" {
 					return e, nil, l.errf(c, `"schemes" members must be strings`)
 				}
 				ss = append(ss, c.Value)

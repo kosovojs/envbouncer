@@ -116,6 +116,10 @@ func TestLoadFileErrors(t *testing.T) {
 		{"$schema: a\n$schema: b\nX: string\n", `duplicate key "$schema"`},
 		{"---\nA: port\n---\nB: int\n", "multiple YAML documents not allowed"},
 		{"A: [1\n", ":1: "},
+		{"A:\n  type: string\n  default: null\n", "must not be null"},
+		{"A:\n  type: string\n  desc: ~\n", "must not be null"},
+		{"A:\n  type: string\n  default:\n", "must not be null"},
+		{"A:\n  type: enum\n  values: [a, ~]\n", "members must be strings"},
 	}
 	for _, tt := range tests {
 		p := writeSchema(t, tt.body)
