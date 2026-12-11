@@ -120,6 +120,7 @@ func TestLoadFileErrors(t *testing.T) {
 		{"A:\n  type: string\n  desc: ~\n", "must not be null"},
 		{"A:\n  type: string\n  default:\n", "must not be null"},
 		{"A:\n  type: enum\n  values: [a, ~]\n", "members must be strings"},
+		{"A:\n  type: url\n  schemes: [http, ~]\n", "members must be strings"},
 	}
 	for _, tt := range tests {
 		p := writeSchema(t, tt.body)

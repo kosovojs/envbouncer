@@ -208,7 +208,7 @@ A var is secret if any word of its name, in any case, is one of `password passwd
 - For a secret var, messages describe the rule only, never the value, its length or its prefix: `value hidden (secret): shorter than 32 characters`.
 - Non-secret values are shown quoted, cut at 60 runes, with control characters escaped.
 - Any other value with an `@` and a `:` before the last `@` (`app:pw@tcp(db)/x`, `user:pw@host`) is hidden: `value hidden (possible credentials)`. `a@b.com` is shown. Still, mark DSN or other non-URL credential vars `secret`.
-- A URL value (URL-typed, or any value containing `://`) is shown as `scheme://host` only: userinfo becomes `****@` and any path, query or fragment becomes `/…`, e.g. `"postgres://****@db:5432/…" missing database name`. A value that does not parse is hidden (`value hidden (unparseable URL)`).
+- A URL value (URL-typed, or any value containing `://`) is shown as `scheme://host` only: userinfo becomes `****@` and any path, query or fragment becomes `/…`, e.g. `"postgres://****@db:5432/…" missing database name`. A value that does not parse is hidden (`value hidden (unparseable URL)`). A URL with an `@` outside a parsed `user:password@`, or a scheme-less value with a host, query or fragment, is hidden (`value hidden (possible credentials)`).
 - A list value is never printed. Element errors give the 1-based index only: `element #2: empty`.
 - A value read from a `*_FILE` is always hidden.
 - `.env` problems report `file:line` and the key, never the line's content. An invalid key is shown as `(invalid key)` in text and `"var": ""` in JSON.
