@@ -182,6 +182,9 @@ func (r *Rule) set(name string, k optKind, a Arg) error {
 		if err != nil {
 			return errors.New(strings.TrimPrefix(err.Error(), r.Name+": "))
 		}
+		if of.Default != nil || of.AllowEmpty || of.Desc != "" || of.NoFile {
+			return errors.New("default, allowEmpty, desc and file have no effect inside of=; set them on the list")
+		}
 		return nil
 	}
 	if a.Sub != nil {
