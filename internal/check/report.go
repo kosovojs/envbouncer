@@ -58,20 +58,6 @@ func secretName(name string) bool {
 		func(w string) bool { return secretWords[w] })
 }
 
-// secretQuery reports whether any query parameter key looks secret (libpq accepts password= in the URL).
-func secretQuery(rawQuery string) bool {
-	for kv := range strings.SplitSeq(rawQuery, "&") {
-		k, _, _ := strings.Cut(kv, "=")
-		if dk, err := url.QueryUnescape(k); err == nil {
-			k = dk
-		}
-		if secretName(k) {
-			return true
-		}
-	}
-	return false
-}
-
 // IsSecret: explicit option wins, else name words. A list is also secret if its element rule is explicitly secret.
 func IsSecret(r *schema.Rule) bool {
 	var s bool
@@ -119,29 +105,30 @@ func credLike(s string) bool {
 
 var credDecoder = strings.NewReplacer("%3A", ":", "%3a", ":", "%40", "@", "%25", "%")
 
-// redact returns value with URL passwords masked, or why!="" if it cannot be shown safely.
+// redact returns the displayable form of value (URLs: scheme://[****@]host only), or why!="" if it cannot be shown safely.
 func redact(r *schema.Rule, value string) (shown, why string) {
 	shown = value
 	if urlTypes[r.Type] || strings.Contains(value, "://") {
-		// Credentials can't be reliably located unless userinfo parsed with a password: hide otherwise.
 		u, err := url.Parse(value)
-		switch {
-		case err != nil:
+		if err != nil {
 			return "", "unparseable URL"
-		case secretQuery(u.RawQuery): // ponytail: hide whole value rather than rebuild the query
-			return "", "possible credentials"
-		case u.User == nil && strings.Contains(value, "@"):
-			return "", "possible credentials"
-		case u.User != nil:
-			if _, has := u.User.Password(); !has {
-				return "", "possible credentials"
+		}
+		if u.Scheme != "" {
+			// ponytail: only scheme://host is ever shown; userinfo, path, query and fragment can all carry tokens.
+			if u.Opaque != "" {
+				return u.Scheme + ":…", ""
 			}
-			shown = strings.Replace(u.Redacted(), ":xxxxx@", ":****@", 1)
+			shown = u.Scheme + "://"
+			if u.User != nil {
+				shown += "****@"
+			}
+			shown += u.Host
+			if strings.TrimPrefix(u.EscapedPath(), "/") != "" || u.RawQuery != "" || u.Fragment != "" {
+				shown += "/…"
+			}
+			return shown, ""
 		}
-		if credLike(u.Opaque) || credLike(u.EscapedPath()) || credLike(u.RawQuery) || credLike(u.Fragment) { // a second user:pw@ hidden in opaque/path/query/fragment
-			return "", "possible credentials"
-		}
-		return shown, ""
+		// no scheme: not a URL we can structure; fall through to the DSN check below
 	}
 	if credLike(value) { // DSN-style user:pw@host
 		return "", "possible credentials"
