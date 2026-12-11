@@ -113,10 +113,17 @@ func redact(r *schema.Rule, value string) (shown, why string) {
 		if err != nil {
 			return "", "unparseable URL"
 		}
+		if u.User == nil && strings.Contains(value, "@") { // '@' not parsed as userinfo: a username or password landed in scheme/opaque/host
+			return "", "possible credentials"
+		}
 		if u.Scheme != "" {
 			// ponytail: only scheme://host is ever shown; userinfo, path, query and fragment can all carry tokens.
 			if u.Opaque != "" {
 				return u.Scheme + ":…", ""
+			}
+			if u.Host == "" {
+				shown = u.Scheme + ":/…"
+				return shown, ""
 			}
 			shown = u.Scheme + "://"
 			if u.User != nil {
@@ -128,7 +135,10 @@ func redact(r *schema.Rule, value string) (shown, why string) {
 			}
 			return shown, ""
 		}
-		// no scheme: not a URL we can structure; fall through to the DSN check below
+		// no scheme: not a URL we can structure; hide anything structured, else fall through to the DSN check below
+		if u.Host != "" || u.RawQuery != "" || u.Fragment != "" {
+			return "", "possible credentials"
+		}
 	}
 	if credLike(value) { // DSN-style user:pw@host
 		return "", "possible credentials"
