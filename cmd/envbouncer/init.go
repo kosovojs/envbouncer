@@ -16,17 +16,6 @@ import (
 // ponytail: list of names skipped by --from-env without --prefix; extend as noise shows up.
 var envNoise = []string{"PATH", "HOME", "HOSTNAME", "TERM", "SHELL", "SHLVL", "PWD", "OLDPWD", "USER", "LOGNAME", "LANG", "LANGUAGE", "TZ", "_"}
 
-func validName(s string) bool {
-	for i := 0; i < len(s); i++ {
-		c := s[i]
-		if c == '_' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || i > 0 && c >= '0' && c <= '9' {
-			continue
-		}
-		return false
-	}
-	return s != ""
-}
-
 func runInit(args []string, stdout, stderr io.Writer) int {
 	fail := func(err error) int {
 		fmt.Fprintf(stderr, "envbouncer: %v\n", err)
@@ -65,7 +54,7 @@ func runInit(args []string, stdout, stderr io.Writer) int {
 	if fromEnv {
 		for _, e := range os.Environ() {
 			k, v, _ := strings.Cut(e, "=")
-			if !validName(k) {
+			if !schema.ValidName(k) {
 				continue
 			}
 			if prefix != "" && !strings.HasPrefix(k, prefix) ||

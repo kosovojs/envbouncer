@@ -96,9 +96,9 @@ check "resolve-files via env var" 0 "ok" -v "$TMP/secrets:/run/secrets:ro" -e AP
 check "resolve-files unreadable" 1 "/run/secrets/nope" -e API_KEY_FILE=/run/secrets/nope "$IMAGE" --resolve-files 'API_KEY: string'
 
 # exec mode on distroless: the child is envbouncer itself
-check "exec runs child" 0 "envbouncer v" -e PORT=8080 "$IMAGE" 'PORT: port' -- "$BIN" version
+check "exec runs child" 0 "envbouncer $VERSION" -e PORT=8080 "$IMAGE" 'PORT: port' -- "$BIN" version
 check "exec validation fails, child not run" 1 "PORT" -e PORT=80 "$IMAGE" 'PORT: port(min=1024)' -- "$BIN" version
-refute "child did not run" "envbouncer v"
+refute "child did not run" "envbouncer $VERSION"
 check "exec not found" 127 "" -e PORT=8080 "$IMAGE" 'PORT: port' -- /nope
 check "exec not executable" 126 "" -v "$TMP/secrets:/run/secrets:ro" -e PORT=8080 "$IMAGE" 'PORT: port' -- /run/secrets/api_key
 

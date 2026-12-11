@@ -27,7 +27,7 @@ func ParseRule(s string) (name string, optional bool, e Expr, err error) {
 		return "", false, Expr{}, fmt.Errorf("invalid rule %q: want NAME: type", s)
 	}
 	name, optional = strings.CutSuffix(head, "?")
-	if !validName(name) {
+	if !ValidName(name) {
 		return "", false, Expr{}, fmt.Errorf("invalid rule %q: bad variable name %q", s, name)
 	}
 	e, err = ParseExpr(rest)
@@ -50,8 +50,8 @@ func ParseExpr(s string) (Expr, error) {
 	return e, nil
 }
 
-// validName reports whether s matches [A-Za-z_][A-Za-z0-9_]*.
-func validName(s string) bool {
+// ValidName reports whether s matches [A-Za-z_][A-Za-z0-9_]*.
+func ValidName(s string) bool {
 	for i := 0; i < len(s); i++ {
 		c := s[i]
 		if c == '_' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || i > 0 && c >= '0' && c <= '9' {
