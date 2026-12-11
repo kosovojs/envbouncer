@@ -121,14 +121,14 @@ func TestRunNormalize(t *testing.T) {
 }
 
 func TestRunDefaultRedaction(t *testing.T) {
-	masked := "postgres://app:****@db"
+	masked, origin := "postgres://****@db", "https://h/…"
 	tests := []struct {
 		rule string
 		want string
 		def  *string
 	}{
-		{`DB: postgres-url(db, default="postgres://app:S3CR3T@db")`, `(default: "postgres://app:****@db")`, &masked},
-		{`DB: url(default="https://h/x?api_key=S3CR3T")`, "", nil},
+		{`DB: postgres-url(db, default="postgres://app:S3CR3T@db")`, `(default: "postgres://****@db")`, &masked},
+		{`DB: url(default="https://h/x?api_key=S3CR3T")`, `(default: "https://h/…")`, &origin},
 		{`DB: url(default="https://h:bad/S3CR3T@x")`, "", nil},
 		{`DB: string(min=99, default="app:S3CR3T@tcp(db)/x")`, "", nil},
 	}

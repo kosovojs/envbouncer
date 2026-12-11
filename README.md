@@ -207,9 +207,8 @@ A var is secret if any word of its name, in any case, is one of `password passwd
 
 - For a secret var, messages describe the rule only, never the value, its length or its prefix: `value hidden (secret): shorter than 32 characters`.
 - Non-secret values are shown quoted, cut at 60 runes, with control characters escaped.
-- URL passwords are masked in any value: `"postgres://u:****@h/db" shorter than 99 characters`.
 - Any other value with an `@` and a `:` before the last `@` (`app:pw@tcp(db)/x`, `user:pw@host`) is hidden: `value hidden (possible credentials)`. `a@b.com` is shown. Still, mark DSN or other non-URL credential vars `secret`.
-- A URL-typed value, or any value containing `://`, is hidden entirely when envbouncer cannot locate the credentials in it. That happens when it does not parse (`value hidden (unparseable URL)`, plus the rule message if there is one), when it has a secret-looking query parameter such as `?password=`, or when it has an `@` or a username without a password (`value hidden (possible credentials): scheme must be one of https`).
+- A URL value (URL-typed, or any value containing `://`) is shown as `scheme://host` only: userinfo becomes `****@` and any path, query or fragment becomes `/…`, e.g. `"postgres://****@db:5432/…" missing database name`. A value that does not parse is hidden (`value hidden (unparseable URL)`).
 - A list value is never printed. Element errors give the 1-based index only: `element #2: empty`.
 - A value read from a `*_FILE` is always hidden.
 - `.env` problems report `file:line` and the key, never the line's content. An invalid key is shown as `(invalid key)` in text and `"var": ""` in JSON.
@@ -275,7 +274,7 @@ On success it prints `envbouncer: ok (12 vars checked)`, or nothing with `-q`. W
 `--format json` writes one line to stdout. In exec mode it goes to stderr, so the app's stdout stays clean:
 
 ```json
-{"ok":false,"warnOnly":false,"checked":5,"problems":[{"var":"API_KEY","type":"string","kind":"invalid","message":"value hidden (secret): shorter than 32 characters — Stripe secret key"},{"var":"DATABASE_URL","type":"postgres-url","kind":"invalid","message":"\"postgres://app:****@db:5432/\" missing database name"},{"var":"PORT","type":"port","kind":"invalid","message":"\"80800\" out of range 1024..65535"}]}
+{"ok":false,"warnOnly":false,"checked":5,"problems":[{"var":"API_KEY","type":"string","kind":"invalid","message":"value hidden (secret): shorter than 32 characters — Stripe secret key"},{"var":"DATABASE_URL","type":"postgres-url","kind":"invalid","message":"\"postgres://****@db:5432\" missing database name"},{"var":"PORT","type":"port","kind":"invalid","message":"\"80800\" out of range 1024..65535"}]}
 ```
 
 `kind` is one of `missing`, `invalid`, `duplicate`, `bad-key`, `file-conflict`, `file-unreadable`. Invalid problems of non-secret vars with a showable default carry a `default` field. CLI errors (exit 2) are always one plain-text line on stderr: `envbouncer: <message>`.
