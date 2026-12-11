@@ -190,12 +190,14 @@ func validHostname(s string) bool {
 	if len(s) > 253 {
 		return false
 	}
-	for _, l := range strings.Split(s, ".") {
+	labels := strings.Split(s, ".")
+	for _, l := range labels {
 		if !hostLabel.MatchString(l) {
 			return false
 		}
 	}
-	return true
+	// a TLD is never all-numeric (RFC 3696 §2); real IPs pass via netip in Validate
+	return strings.Trim(labels[len(labels)-1], "0123456789") != ""
 }
 
 func validUUID(s string) bool {
