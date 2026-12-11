@@ -64,7 +64,7 @@ func LoadFile(path string) ([]*Rule, error) {
 		}
 		l.name = k.Value
 		name, optional := strings.CutSuffix(k.Value, "?")
-		if k.Kind != yaml.ScalarNode || !validName(name) {
+		if k.Kind != yaml.ScalarNode || !ValidName(name) {
 			return nil, l.errf(k, "invalid variable name")
 		}
 		l.name = name
