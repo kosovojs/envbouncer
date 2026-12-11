@@ -196,7 +196,7 @@ func validHostname(s string) bool {
 			return false
 		}
 	}
-	// a TLD is never all-numeric (RFC 3696 §2); real IPs pass via netip in Validate
+	// a TLD is never all-numeric (RFC 1123 §2.1); real IPs pass via netip in Validate
 	return strings.Trim(labels[len(labels)-1], "0123456789") != ""
 }
 
