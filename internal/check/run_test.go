@@ -54,6 +54,7 @@ func TestRunResolveFiles(t *testing.T) {
 	nul, big := w("nul", "ab\x00S3CR3T"), w("big", strings.Repeat("a", 128<<10))
 	short := w("short", "S3CR3TSHORT\n")
 	yes, empty, exact := w("yes", "YES\n"), w("empty", ""), w("exact", strings.Repeat("a", 128<<10-3))
+	exactNL, overNL, nl := w("exactnl", strings.Repeat("a", 128<<10-3)+"\n"), w("overnl", strings.Repeat("a", 128<<10-2)+"\n"), w("nl", "\n")
 	tests := []struct {
 		name  string
 		rule  []string
@@ -84,7 +85,7 @@ func TestRunResolveFiles(t *testing.T) {
 		{"nul", []string{"X: string"}, map[string]string{"X_FILE": nul}, Options{ResolveFiles: true},
 			[]Problem{{Var: "X", Type: "string", Kind: KindFileUnreadable, Message: "file contains NUL byte"}}, map[string]string{}, nil},
 		{"too big", []string{"X: string"}, map[string]string{"X_FILE": big}, Options{ResolveFiles: true},
-			[]Problem{{Var: "X", Type: "string", Kind: KindFileUnreadable, Message: "the file named by X_FILE is too large for an environment variable (128 KiB)"}}, map[string]string{}, nil},
+			[]Problem{{Var: "X", Type: "string", Kind: KindFileUnreadable, Message: "the file named by X_FILE is too large for an environment variable (max 128 KiB including the name)"}}, map[string]string{}, nil},
 		{"X_FILE in schema", []string{"X?: string", "X_FILE: string"}, map[string]string{"X_FILE": pw}, Options{ResolveFiles: true},
 			[]Problem{}, map[string]string{}, nil},
 		{"file=false", []string{"X?: string(file=false)"}, map[string]string{"X_FILE": pw}, Options{ResolveFiles: true},
@@ -99,6 +100,14 @@ func TestRunResolveFiles(t *testing.T) {
 			[]Problem{{Var: "X", Type: "string", Kind: KindFileUnreadable, Message: "cannot read the file named by X_FILE"}}, map[string]string{}, nil},
 		{"exactly at limit", []string{"X: string"}, map[string]string{"X_FILE": exact}, Options{ResolveFiles: true},
 			[]Problem{}, map[string]string{"X": strings.Repeat("a", 128<<10-3)}, []string{"X_FILE"}},
+		{"at limit plus LF", []string{"X: string"}, map[string]string{"X_FILE": exactNL}, Options{ResolveFiles: true},
+			[]Problem{}, map[string]string{"X": strings.Repeat("a", 128<<10-3)}, []string{"X_FILE"}},
+		{"over limit plus LF", []string{"X: string"}, map[string]string{"X_FILE": overNL}, Options{ResolveFiles: true},
+			[]Problem{{Var: "X", Type: "string", Kind: KindFileUnreadable, Message: "the file named by X_FILE is too large for an environment variable (max 128 KiB including the name)"}}, map[string]string{}, nil},
+		{"optional, empty file", []string{"X?: string"}, map[string]string{"X_FILE": empty}, Options{ResolveFiles: true},
+			[]Problem{}, map[string]string{}, nil},
+		{"only newline", []string{"X: string"}, map[string]string{"X_FILE": nl}, Options{ResolveFiles: true},
+			[]Problem{{Var: "X", Type: "string", Kind: KindMissing, Message: "empty"}}, map[string]string{}, nil},
 		{"file content hidden", []string{"X: string(min=32)"}, map[string]string{"X_FILE": short}, Options{ResolveFiles: true},
 			[]Problem{{Var: "X", Type: "string", Kind: KindInvalid, Message: "value hidden (secret): shorter than 32 characters"}},
 			map[string]string{"X": "S3CR3TSHORT"}, []string{"X_FILE"}},

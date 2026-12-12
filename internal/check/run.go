@@ -20,7 +20,8 @@ type Result struct {
 }
 
 // maxEnvString: Linux refuses one "NAME=value" env string of 128 KiB or more (MAX_ARG_STRLEN),
-// so larger file content could pass validation and then fail execve with E2BIG.
+// so larger file content could pass validation and then fail execve with E2BIG. The Linux limit is
+// 32 pages, i.e. 128 KiB with 4 KiB pages.
 const maxEnvString = 128 << 10
 
 // readFile reads the file named by x_FILE, strips one trailing newline. The error message is built
@@ -33,12 +34,9 @@ func readFile(x, path string) (content, errMsg string) {
 		return "", "cannot read the file named by " + x + "_FILE"
 	}
 	defer f.Close()
-	b, err := io.ReadAll(io.LimitReader(f, int64(limit)+1))
+	b, err := io.ReadAll(io.LimitReader(f, int64(limit)+3)) // +3: room for a trailing "\r\n"
 	if err != nil {
 		return "", "cannot read the file named by " + x + "_FILE"
-	}
-	if len(b) > limit {
-		return "", "the file named by " + x + "_FILE is too large for an environment variable (128 KiB)"
 	}
 	if bytes.IndexByte(b, 0) >= 0 {
 		return "", "file contains NUL byte"
@@ -46,6 +44,9 @@ func readFile(x, path string) (content, errMsg string) {
 	s := strings.TrimSuffix(string(b), "\n")
 	if len(s) < len(b) {
 		s = strings.TrimSuffix(s, "\r")
+	}
+	if len(s) > limit {
+		return "", "the file named by " + x + "_FILE is too large for an environment variable (max 128 KiB including the name)"
 	}
 	return s, ""
 }
