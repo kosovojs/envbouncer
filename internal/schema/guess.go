@@ -32,7 +32,7 @@ func Guess(name, value string) (typ string, optional bool) {
 	if _, err := time.ParseDuration(value); err == nil && strings.ContainsAny(value, "abcdefghijklmnopqrstuvwxyzµμ") {
 		return "duration", false
 	}
-	if u, err := url.Parse(value); err == nil && u.Scheme != "" && u.Host != "" {
+	if u, err := url.Parse(value); err == nil && (&Rule{Type: "url"}).Validate(value) == "" {
 		switch strings.ToLower(u.Scheme) {
 		case "postgres", "postgresql":
 			return "postgres-url", false
