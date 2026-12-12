@@ -93,7 +93,7 @@ func Run(rules []*schema.Rule, env map[string]string, opt Options) Result {
 		if msg := r.Validate(v); msg != "" {
 			msg = Describe(r, secret, v, msg)
 			var def *string
-			if r.Default != nil && !secret {
+			if r.Default != nil && !secret && r.Type != "list" {
 				if shown, why := redact(r, *r.Default); why == "" {
 					msg += " (default: " + quote(shown) + ")"
 					def = &shown

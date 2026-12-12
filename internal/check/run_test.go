@@ -131,6 +131,7 @@ func TestRunDefaultRedaction(t *testing.T) {
 		{`DB: url(default="https://h/x?api_key=S3CR3T")`, `(default: "https://h/…")`, &origin},
 		{`DB: url(default="https://h:bad/S3CR3T@x")`, "", nil},
 		{`DB: string(min=99, default="app:S3CR3T@tcp(db)/x")`, "", nil},
+		{`DB: list(of=int, default="a,S3CR3T")`, "", nil},
 	}
 	for _, tt := range tests {
 		res := Run(rules(t, tt.rule), map[string]string{"DB": "x"}, Options{})
