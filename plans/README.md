@@ -11,9 +11,9 @@ Scope set by the maintainer for both runs: get the current code secure and bug-f
 | 001 | URL values shown as `scheme://host` only (fixes token leaks) | P1 | S | — | — | DONE |
 | 002 | Schema/validator nits: YAML nulls, no-op `of=` opts, numeric hosts, dup `validName` | P3 | S | — | — | DONE |
 | 003 | Direction: `--unknown-prefix`, `docs` | — | — | — | — | REJECTED (maintainer: not needed) |
-| 004 | `string`/`json` values hidden unless `secret=false`; scheme-less URL-ish values always hidden; list `default` not printed | P1 | S | — | opus (many test rows need a judgment call) | TODO |
-| 005 | Fail closed: empty schema → exit 2; env entries without `=`; `*_FILE` cap 128 KiB, no path in messages, empty file is not a resolution; `.env` cap counts bad-key lines; `init` one-liners | P1 | S–M | — | opus | TODO |
-| 006 | Schema strictness bundle: `init` URL guess, `schemes` syntax, ASCII-only `ci`, ci-duplicate members, `=` in bare enum member, empty YAML key, URL port range, schema.json `of.required` | P3 | S | — | sonnet (mechanical) | TODO |
+| 004 | `string`/`json` values hidden unless `secret=false`; scheme-less URL-ish values always hidden; list `default` not printed | P1 | S | — | opus (many test rows need a judgment call) | DONE |
+| 005 | Fail closed: empty schema → exit 2; env entries without `=`; `*_FILE` cap 128 KiB, no path in messages, empty file is not a resolution; `.env` cap counts bad-key lines; `init` one-liners | P1 | S–M | — | opus | DONE |
+| 006 | Schema strictness bundle: `init` URL guess, `schemes` syntax, ASCII-only `ci`, ci-duplicate members, `=` in bare enum member, empty YAML key, URL port range, schema.json `of.required` | P3 | S | — | sonnet (mechanical) | DONE |
 
 Status values: TODO | IN PROGRESS | DONE | BLOCKED (reason) | REJECTED (reason)
 
