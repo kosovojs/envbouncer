@@ -167,6 +167,11 @@ func (r *Rule) validateURL(v string) string {
 	if !r.NoHost && u.Hostname() == "" {
 		return "missing host"
 	}
+	if p := u.Port(); p != "" {
+		if _, err := strconv.ParseUint(p, 10, 16); err != nil {
+			return "invalid port"
+		}
+	}
 	if r.DB && strings.TrimPrefix(u.Path, "/") == "" {
 		return "missing database name"
 	}

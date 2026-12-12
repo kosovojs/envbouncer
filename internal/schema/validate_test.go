@@ -37,6 +37,8 @@ func TestValidate(t *testing.T) {
 		{"X: enum(debug, info)", "info", ""}, {"X: enum(debug, info)", "INFO", "not one of debug, info"},
 		{"X: enum(debug, info, ci)", "INFO", ""},
 		{"X: url", "https://example.com/x", ""}, {"X: url", "example.com", "missing scheme"},
+		{"X: url", "http://h:99999999/", "invalid port"},
+		{"X: url", "http://h:65535/", ""}, {"X: url", "http://h/", ""},
 		{"X: url", "https://", "missing host"}, {"X: url", "file:///tmp/x", "missing host"},
 		{"X: url(host=false)", "file:///tmp/x", ""}, {"X: url", "http://[::1", "unparseable URL"},
 		{"X: url(schemes=https)", "http://a", "scheme must be one of https"},
