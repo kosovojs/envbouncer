@@ -9,7 +9,8 @@ import (
 
 type Entry struct {
 	Key, Value string
-	Line       int // line where the key starts (1-based)
+	Line       int  // line where the key starts (1-based)
+	Expanded   bool // Expanded: the value contains text substituted from another key
 }
 
 type Finding struct {
@@ -109,7 +110,7 @@ func expand(s string, i int, vars map[string]string, dq bool) (string, int, stri
 	return v, d + 1 + end + 1, ""
 }
 
-func expandAll(s string, vars map[string]string) (string, string) {
+func expandAll(s string, vars map[string]string) (out string, expanded bool, errMsg string) {
 	var b strings.Builder
 	for i := 0; i < len(s); {
 		if s[i] != '$' {
@@ -119,15 +120,16 @@ func expandAll(s string, vars map[string]string) (string, string) {
 		}
 		v, n, msg := expand(s, i, vars, false)
 		if msg != "" {
-			return "", msg
+			return "", false, msg
 		}
+		expanded = expanded || n > i+1
 		if b.Len()+len(v) > maxValue {
-			return "", errTooLarge
+			return "", false, errTooLarge
 		}
 		b.WriteString(v)
 		i = n
 	}
-	return b.String(), ""
+	return b.String(), expanded, ""
 }
 
 // Parse returns every valid-key entry in file order (duplicates included; callers let the last win),
@@ -165,6 +167,7 @@ func Parse(data []byte) ([]Entry, []Finding, error) {
 			p++
 		}
 		var val, msg string
+		expanded := false
 		after := end
 		switch {
 		case p < end && s[p] == '\'':
@@ -202,6 +205,7 @@ func Parse(data []byte) ([]Entry, []Finding, error) {
 					if m != "" {
 						return fail(m)
 					}
+					expanded = expanded || n > j+1
 					if b.Len()+len(v) > maxValue {
 						return fail(errTooLarge)
 					}
@@ -223,7 +227,7 @@ func Parse(data []byte) ([]Entry, []Finding, error) {
 					break
 				}
 			}
-			if val, msg = expandAll(strings.Trim(raw, " \t"), vars); msg != "" {
+			if val, expanded, msg = expandAll(strings.Trim(raw, " \t"), vars); msg != "" {
 				return fail(msg)
 			}
 		}
@@ -244,7 +248,7 @@ func Parse(data []byte) ([]Entry, []Finding, error) {
 		if key == "" || !isStart(key[0]) || nameRun(key, 0) != len(key) {
 			findings = append(findings, Finding{key, start, "bad-key"})
 		} else {
-			entries = append(entries, Entry{key, val, start})
+			entries = append(entries, Entry{key, val, start, expanded})
 			vars[key] = val
 		}
 		line += strings.Count(s[i:after], "\n") + 1

@@ -167,6 +167,7 @@ func validate(o options, jsonOut, stderr io.Writer) (check.Result, int) {
 
 	var problems []check.Problem
 	env := map[string]string{}
+	hide := map[string]bool{}
 	if o.envFile != "" {
 		entries, findings, err := loadDotenv(o.envFile)
 		if err != nil {
@@ -174,6 +175,7 @@ func validate(o options, jsonOut, stderr io.Writer) (check.Result, int) {
 		}
 		for _, e := range entries {
 			env[e.Key] = e.Value
+			hide[e.Key] = e.Expanded
 		}
 		for _, f := range findings {
 			msg := "duplicate key"
@@ -190,7 +192,7 @@ func validate(o options, jsonOut, stderr io.Writer) (check.Result, int) {
 		}
 	}
 
-	res := check.Run(rules, env, check.Options{ResolveFiles: o.resolveFiles, Normalize: o.normalize})
+	res := check.Run(rules, env, check.Options{ResolveFiles: o.resolveFiles, Normalize: o.normalize, Hide: hide})
 	problems = append(problems, res.Problems...)
 	rep := check.Report{OK: len(problems) == 0, WarnOnly: o.warnOnly, Checked: res.Checked, Problems: problems}
 	if !(o.quiet && rep.OK) {

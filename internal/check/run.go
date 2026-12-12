@@ -10,7 +10,10 @@ import (
 	"github.com/kosovojs/envbouncer/internal/schema"
 )
 
-type Options struct{ ResolveFiles, Normalize bool }
+type Options struct {
+	ResolveFiles, Normalize bool
+	Hide                    map[string]bool // Hide: var names whose value must be treated as secret (built by .env expansion)
+}
 
 type Result struct {
 	Problems []Problem         // in rule order, never nil
@@ -96,7 +99,7 @@ func Run(rules []*schema.Rule, env map[string]string, opt Options) Result {
 		if v == "" { // allowEmpty: valid, no type checks
 			continue
 		}
-		secret := fromFile || IsSecret(r)
+		secret := fromFile || opt.Hide[x] || IsSecret(r)
 		if msg := r.Validate(v); msg != "" {
 			msg = Describe(r, secret, v, msg)
 			var def *string

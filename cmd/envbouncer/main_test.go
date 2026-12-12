@@ -198,6 +198,17 @@ func TestCheckEnvFile(t *testing.T) {
 	}
 }
 
+func TestCheckEnvFileExpansionHidden(t *testing.T) {
+	setup(t)
+	write(t, "x.env", "SRC=S3CR3TMARK\nPORT=$SRC\nQ=\"${SRC}\"\nLIT=a$\n")
+	for _, format := range []string{"text", "json"} {
+		code, out, errs := runT(t, "--env-file", "x.env", "--format", format, "SRC: string", "PORT: port", "Q: int", "LIT: int")
+		if code != 1 || strings.Contains(out+errs, "S3CR3TMARK") || !strings.Contains(out+errs, `a$`) {
+			t.Errorf("%s: %d %q %q", format, code, out, errs)
+		}
+	}
+}
+
 func TestCheckEnvFileResolveRelative(t *testing.T) {
 	setup(t)
 	write(t, "pw", "longenoughsecret\n")
