@@ -14,8 +14,8 @@ Scope set by the maintainer for both runs: get the current code secure and bug-f
 | 004 | `string`/`json` values hidden unless `secret=false`; scheme-less URL-ish values always hidden; list `default` not printed | P1 | S | — | opus (many test rows need a judgment call) | DONE |
 | 005 | Fail closed: empty schema → exit 2; env entries without `=`; `*_FILE` cap 128 KiB, no path in messages, empty file is not a resolution; `.env` cap counts bad-key lines; `init` one-liners | P1 | S–M | — | opus | DONE |
 | 006 | Schema strictness bundle: `init` URL guess, `schemes` syntax, ASCII-only `ci`, ci-duplicate members, `=` in bare enum member, empty YAML key, URL port range, schema.json `of.required` | P3 | S | — | sonnet (mechanical) | DONE |
-| 007 | Redaction round 3: `.env` expansion taint, second raw `@` in URLs, secret names (digits, plurals, joined words), `//host/…`, full percent-decoding in `credLike` | P1 | S–M | — | opus | TODO |
-| 008 | Empty schema file fails even with inline rules; discovery stops on stat errors; report padding cap; `json` needs valid UTF-8; `init` bool guess ASCII-only; README `$(...)` wording | P2 | S | — | sonnet | TODO |
+| 007 | Redaction round 3: `.env` expansion taint, second raw `@` in URLs, secret names (digits, plurals, joined words), `//host/…`, full percent-decoding in `credLike` | P1 | S–M | — | opus | DONE |
+| 008 | Empty schema file fails even with inline rules; discovery stops on stat errors; report padding cap; `json` needs valid UTF-8; `init` bool guess ASCII-only; README `$(...)` wording | P2 | S | — | sonnet | DONE |
 
 Status values: TODO | IN PROGRESS | DONE | BLOCKED (reason) | REJECTED (reason)
 
