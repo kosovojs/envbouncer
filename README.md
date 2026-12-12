@@ -100,7 +100,7 @@ envbouncer version
 
 | flag | env var | meaning |
 |---|---|---|
-| `-s`, `--schema FILE` | `ENVBOUNCER_SCHEMA` | Schema file. With no schema and no inline rules, envbouncer looks for `env.schema.yaml`, `env.schema.yml`, `env.schema.json` in the current directory. Nothing found: exit 2. A schema with no rules: exit 2. |
+| `-s`, `--schema FILE` | `ENVBOUNCER_SCHEMA` | Schema file. With no schema and no inline rules, envbouncer looks for `env.schema.yaml`, `env.schema.yml`, `env.schema.json` in the current directory. Nothing found: exit 2. A schema file with no rules: exit 2, even when inline rules are given. A candidate that exists but cannot be accessed: exit 2. |
 | `--env-file FILE` | | Validate this `.env` file *instead of* the process env (max 16 MiB). Not allowed with `-- CMD`. |
 | `--resolve-files` | `ENVBOUNCER_RESOLVE_FILES=1` | Resolve `NAME_FILE` vars (see below). |
 | `--normalize` | | Exec mode only: pass normalized values to the app (see below). |
@@ -197,7 +197,7 @@ An **unset** var is always missing. A var **set to `""`** also counts as missing
 | `ip` | an IPv4 or IPv6 address | `version=4\|6` |
 | `duration` | Go duration with a unit (`30s`, `1h30m`). `30` and `0` fail | `min`, `max` (durations) |
 | `uuid` | canonical 8-4-4-4-12 hex, any case | `version=1..8` |
-| `json` | valid JSON | |
+| `json` | valid JSON in valid UTF-8 | |
 | `list` | value split on `sep`. Each element is non-empty and valid against `of` | `of=TYPE` (default `string`), `sep=X` (default `,`), `min`, `max` (element count) |
 | `path` | a non-empty string | `exists`, `kind=file\|dir` (implies `exists`) |
 
@@ -241,7 +241,7 @@ envbouncer has its own parser with dotenv/compose semantics. It is not Docker's 
 
 - `KEY=VALUE` lines, with an optional `export ` prefix. Blank lines and `#` comment lines are skipped. CRLF line endings and a UTF-8 BOM are handled.
 - Unquoted values are trimmed, and ` #` (whitespace, then `#`) starts a comment, so `PASS=abc#123` keeps its `#`. Single quotes are literal. Double quotes allow `\n \r \t \" \\ \$`. Both kinds of quotes can span lines.
-- `$VAR`, `${VAR}`, `${VAR:-default}` and `${VAR-default}` expand from **earlier keys in the same file only**, never from the process env. An undefined var expands to `""`. `$(...)` and backticks are kept literally and never run. An expanded value may be at most 1 MiB, and all expanded values together at most 16 MiB (lines with an invalid key count too).
+- `$VAR`, `${VAR}`, `${VAR:-default}` and `${VAR-default}` expand from **earlier keys in the same file only**, never from the process env. An undefined var expands to `""`. `$(...)` and backticks are never run; they stay in the value as text (a `$VAR` inside them is still expanded). An expanded value may be at most 1 MiB, and all expanded values together at most 16 MiB (lines with an invalid key count too).
 - Exit 2: a line without `=`, an unterminated quote or `${`, text after a closing quote, an unknown escape, nested or other `${...}` forms (`${A:?x}`).
 - Exit 1 findings, with `file:line`: duplicate keys (both lines are reported, and the last value is validated) and invalid key names.
 
