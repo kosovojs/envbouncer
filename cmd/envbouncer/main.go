@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"slices"
 	"strings"
@@ -145,9 +146,13 @@ func validate(o options, jsonOut, stderr io.Writer) (check.Result, int) {
 	path := o.schema
 	if path == "" && len(inline) == 0 {
 		for _, n := range []string{"env.schema.yaml", "env.schema.yml", "env.schema.json"} {
-			if _, err := os.Stat(n); err == nil {
+			_, err := os.Stat(n)
+			if err == nil {
 				path = n
 				break
+			}
+			if !errors.Is(err, fs.ErrNotExist) { // unreadable candidate: do not fall through to a lower-priority schema
+				return fail(fmt.Errorf("%s: cannot access schema", n))
 			}
 		}
 		if path == "" {
