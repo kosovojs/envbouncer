@@ -8,6 +8,7 @@ func TestGuess(t *testing.T) {
 		opt          bool
 	}{
 		{"X", "", "string", true}, {"X", "TRUE", "bool", false}, {"X", "false", "bool", false}, {"X", "yes", "string", false},
+		{"X", "fal\u017fe", "string", false},
 		{"PORT", "8080", "port", false}, {"APP_PORT", "8080", "port", false}, {"app_port", "443", "port", false},
 		{"PORT", "70000", "int", false}, {"PORTAL", "8080", "int", false}, {"X", "-5", "int", false},
 		{"X", "007", "number", false}, {"X", "1.5", "number", false}, {"X", "1e3", "number", false}, {"X", "inf", "string", false},

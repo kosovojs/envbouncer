@@ -114,7 +114,7 @@ func (r *Rule) Validate(v string) string {
 			return fmt.Sprintf("not a version %d UUID", r.Version)
 		}
 	case "json":
-		if !json.Valid([]byte(v)) {
+		if !utf8.ValidString(v) || !json.Valid([]byte(v)) {
 			return "not valid JSON"
 		}
 	case "list":

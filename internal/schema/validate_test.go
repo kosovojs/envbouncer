@@ -69,6 +69,7 @@ func TestValidate(t *testing.T) {
 		{"X: uuid", "123e4567e89b12d3a456426614174000", "not a UUID"},
 		{"X: uuid(version=4)", "123e4567-e89b-12d3-a456-426614174000", "not a version 4 UUID"},
 		{"X: json", `{"a":1}`, ""}, {"X: json", "[1]", ""}, {"X: json", "{a:1}", "not valid JSON"},
+		{"X: json", "[\"\xff\"]", "not valid JSON"},
 		{"X: list", "a,b", ""}, {"X: list", "a,,b", "element #2: empty"},
 		{"X: list(of=port)", "80,99999", "element #2: out of range 1..65535"},
 		{"X: list(of=port, sep=';')", "80;443", ""}, {"X: list(min=2)", "a", "element count out of range 2.."},

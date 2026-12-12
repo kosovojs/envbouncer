@@ -13,7 +13,7 @@ func Guess(name, value string) (typ string, optional bool) {
 	if value == "" {
 		return "string", true
 	}
-	if strings.EqualFold(value, "true") || strings.EqualFold(value, "false") {
+	if f := foldASCII(value); f == "true" || f == "false" {
 		return "bool", false
 	}
 	if (&Rule{Type: "int"}).Validate(value) == "" {
