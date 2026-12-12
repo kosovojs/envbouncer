@@ -86,6 +86,8 @@ func TestDescribe(t *testing.T) {
 		{"X: string(min=99)", false, "plain-text-value", "m", "value hidden (set secret=false to show): m"},
 		{"CREDS: json", false, `{"private_key":"hunter2`, "not valid JSON", "value hidden (set secret=false to show): not valid JSON"},
 		{"X: string(secret=false)", false, "plain-text-value", "m", `"plain-text-value" m`},
+		{"DB: postgres-url", false, "postgres://user:pa@ss/word@server/db", "m", "value hidden (possible credentials): m"},
+		{"DB: postgres-url", false, "postgres://user:pa%40ss@server/db", "m", `"postgres://****@server/…" m`},
 	}
 	for _, tt := range tests {
 		if got := Describe(rule(t, tt.rule), tt.secret, tt.value, tt.msg); got != tt.want {

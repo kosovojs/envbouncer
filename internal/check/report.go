@@ -116,6 +116,9 @@ func redact(r *schema.Rule, value string) (shown, why string) {
 		if u.User == nil && strings.Contains(value, "@") { // '@' not parsed as userinfo: a username or password landed in scheme/opaque/host
 			return "", "possible credentials"
 		}
+		if strings.Count(value, "@") > 1 { // a second raw '@': the userinfo boundary is ambiguous, so "host" may be password text
+			return "", "possible credentials"
+		}
 		if u.Scheme != "" {
 			// ponytail: only scheme://host is ever shown; userinfo, path, query and fragment can all carry tokens.
 			if u.Opaque != "" {
