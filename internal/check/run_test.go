@@ -23,8 +23,8 @@ func TestRunMissingEmpty(t *testing.T) {
 	five := "5"
 	res := Run(rules(t, "U: string", "E: string", "OU?: string", "OE?: string(default=x)",
 		"AE: string(allowEmpty)", "AU: string(allowEmpty)", "P: port", "K: string(min=32, desc='Stripe key', secret=false)", "API_KEY: string(min=32)",
-		"D: int(default=5)", "S_TOKEN: string(min=9, default=abc)"),
-		map[string]string{"E": "", "P": " 8080", "K": "short", "AE": "", "API_KEY": "sk_S3CR3T", "D": "x", "S_TOKEN": "short"}, Options{})
+		"D: int(default=5)", "S_TOKEN: string(min=9, default=abc)", "G: string(min=9)"),
+		map[string]string{"E": "", "P": " 8080", "K": "short", "AE": "", "API_KEY": "sk_S3CR3T", "D": "x", "S_TOKEN": "short", "G": "short"}, Options{})
 	want := []Problem{
 		{Var: "U", Type: "string", Kind: KindMissing, Message: "not set"},
 		{Var: "E", Type: "string", Kind: KindMissing, Message: "empty"},
@@ -34,8 +34,9 @@ func TestRunMissingEmpty(t *testing.T) {
 		{Var: "API_KEY", Type: "string", Kind: KindInvalid, Message: "value hidden (secret): shorter than 32 characters"},
 		{Var: "D", Type: "int", Kind: KindInvalid, Message: `"x" not an integer (default: "5")`, Default: &five},
 		{Var: "S_TOKEN", Type: "string", Kind: KindInvalid, Message: "value hidden (secret): shorter than 9 characters"},
+		{Var: "G", Type: "string", Kind: KindInvalid, Message: "value hidden (set secret=false to show): shorter than 9 characters"},
 	}
-	if !reflect.DeepEqual(res.Problems, want) || res.Checked != 11 || len(res.Set) != 0 {
+	if !reflect.DeepEqual(res.Problems, want) || res.Checked != 12 || len(res.Set) != 0 {
 		t.Errorf("got %+v", res)
 	}
 }
@@ -133,6 +134,7 @@ func TestRunDefaultRedaction(t *testing.T) {
 		{`DB: url(default="https://h/x?api_key=S3CR3T")`, `(default: "https://h/…")`, &origin},
 		{`DB: url(default="https://h:bad/S3CR3T@x")`, "", nil},
 		{`DB: string(min=99, default="app:S3CR3T@tcp(db)/x")`, "", nil},
+		{`DB: string(min=99, default="plain")`, "", nil},
 		{`DB: list(of=int, default="a,S3CR3T")`, "", nil},
 	}
 	for _, tt := range tests {
@@ -146,7 +148,7 @@ func TestRunDefaultRedaction(t *testing.T) {
 }
 
 func TestRunDefaultEscaped(t *testing.T) {
-	rs := rules(t, "X: string(min=99)")
+	rs := rules(t, "X: string(min=99, secret=false)")
 	rs[0].Default = new("a\"b\nc")
 	res := Run(rs, map[string]string{"X": "x"}, Options{})
 	if m := res.Problems[0].Message; !strings.HasSuffix(m, `(default: "a\"b\nc")`) {

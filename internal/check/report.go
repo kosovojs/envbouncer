@@ -136,12 +136,17 @@ func redact(r *schema.Rule, value string) (shown, why string) {
 			return shown, ""
 		}
 		// no scheme: nothing in the value is known to be safe (keyword DSNs, "cmd https://…/token", "//host/…")
-		return "", "possible credentials"
+		return "", "no URL scheme"
 	}
 	if credLike(value) { // DSN-style user:pw@host
 		return "", "possible credentials"
 	}
 	return shown, ""
+}
+
+// freeForm: string and json values (and their defaults) are shown only when the rule says secret=false.
+func freeForm(r *schema.Rule) bool {
+	return (r.Type == "string" || r.Type == "json") && r.Secret == nil
 }
 
 // Describe builds the message for an invalid value: value rendering + " " + msg, or a hidden marker.
@@ -152,7 +157,7 @@ func Describe(r *schema.Rule, secret bool, value, msg string) string {
 	if r.Type == "list" {
 		return msg
 	}
-	if (r.Type == "string" || r.Type == "json") && r.Secret == nil {
+	if freeForm(r) {
 		// ponytail: free-form types hold the credentials no heuristic recognises; the schema author opts in to display
 		return "value hidden (set secret=false to show): " + msg
 	}
