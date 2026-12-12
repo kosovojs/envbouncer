@@ -34,6 +34,7 @@ func TestParse(t *testing.T) {
 		{"A=${ENVBOUNCER_TEST_HOST}", []Entry{{"A", "", 1, true}}},
 		{"A=$(whoami) `id`", []Entry{{"A", "$(whoami) `id`", 1, false}}},
 		{"A=a$ $1 $-", []Entry{{"A", "a$ $1 $-", 1, false}}},
+		{`A="a$ $1"`, []Entry{{"A", "a$ $1", 1, false}}},
 		{"A=${A:-price$}", []Entry{{"A", "price$", 1, true}}},
 		{`A=ab"c`, []Entry{{"A", `ab"c`, 1, false}}},
 		{"A=1\r\nB=\"x\r\ny\"\r\n", []Entry{{"A", "1", 1, false}, {"B", "x\ny", 2, false}}},

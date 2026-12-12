@@ -209,6 +209,15 @@ func TestCheckEnvFileExpansionHidden(t *testing.T) {
 	}
 }
 
+func TestCheckEnvFileExpansionLastWins(t *testing.T) {
+	setup(t)
+	write(t, "x.env", "SRC=S3CR3TMARK\nPORT=$SRC\nPORT=80x\n")
+	code, out, errs := runT(t, "--env-file", "x.env", "SRC: string", "PORT: port")
+	if code != 1 || !strings.Contains(out+errs, "80x") || strings.Contains(out+errs, "S3CR3TMARK") {
+		t.Errorf("%d %q %q", code, out, errs)
+	}
+}
+
 func TestCheckEnvFileResolveRelative(t *testing.T) {
 	setup(t)
 	write(t, "pw", "longenoughsecret\n")
