@@ -142,7 +142,7 @@ NAME[?]: TYPE[(arg, arg, ...)]
 - Boolean options take only `true`/`false` (`secret=false`).
 - `schemes` splits on `|` (`schemes=http|https`). String options are never split, so `pattern='a|b'` is a regex alternation.
 - Types nest only where a type is expected: `list(of=port(min=1024), sep=';')`.
-- Schema errors (exit 2): unknown types or options, wrong option value types, duplicate vars (`TOKEN` and `TOKEN?`), duplicate options, `min` > `max`, `port(min=0)`, an invalid scheme name in `schemes`. The message names the var and the offending token.
+- Schema errors (exit 2): unknown types or options, wrong option value types, duplicate vars (`TOKEN` and `TOKEN?`), duplicate options, `min` > `max`, `port(min=0)`, an invalid scheme name in `schemes`, an unquoted enum member containing `=`, enum members that differ only by case under `ci`, an empty option name in the object form. The message names the var and the offending token.
 
 ### Schema file
 

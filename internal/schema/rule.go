@@ -130,7 +130,7 @@ func Build(name string, optional bool, e Expr) (*Rule, error) {
 				return nil, errf("enum member cannot be a nested type")
 			}
 			if !a.Quoted && strings.Contains(a.Value, "=") {
-				return nil, errf("unexpected %q: write options as name=value with no space before \"=\", or quote the member", a.Value)
+				return nil, errf("enum member %q contains \"=\": quote it, or write an option as name=value with no space before \"=\"", a.Value)
 			}
 			for _, v := range r.Values {
 				if v == a.Value {
