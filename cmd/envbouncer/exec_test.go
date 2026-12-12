@@ -207,6 +207,17 @@ func TestChildEnvDropsMalformed(t *testing.T) {
 	}
 }
 
+func TestSchemaDiscoveryStopsOnDanglingSymlink(t *testing.T) {
+	setup(t)
+	if err := os.Symlink("no-such-target", "env.schema.yaml"); err != nil {
+		t.Skip(err)
+	}
+	write(t, "env.schema.yml", "A?: string\n")
+	if code, _, errs := runT(t); code != 2 || !strings.Contains(errs, "env.schema.yaml: cannot access schema") {
+		t.Errorf("%d %q", code, errs)
+	}
+}
+
 func TestSchemaDiscoveryStopsOnBrokenCandidate(t *testing.T) {
 	setup(t)
 	if err := os.Symlink("env.schema.yaml", "env.schema.yaml"); err != nil { // self-loop: stat fails with ELOOP

@@ -5,7 +5,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
 	"slices"
 	"strings"
@@ -151,8 +150,11 @@ func validate(o options, jsonOut, stderr io.Writer) (check.Result, int) {
 				path = n
 				break
 			}
-			if !errors.Is(err, fs.ErrNotExist) { // unreadable candidate: do not fall through to a lower-priority schema
-				return fail(fmt.Errorf("%s: cannot access schema", n))
+			if !errors.Is(err, os.ErrNotExist) { // unreadable candidate: do not fall through to a lower-priority schema
+				return fail(fmt.Errorf("%s: cannot access schema: %v", n, err))
+			}
+			if _, lerr := os.Lstat(n); lerr == nil { // dangling symlink
+				return fail(fmt.Errorf("%s: cannot access schema: dangling symlink", n))
 			}
 		}
 		if path == "" {
