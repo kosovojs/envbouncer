@@ -77,8 +77,10 @@ func Run(rules []*schema.Rule, env map[string]string, opt Options) Result {
 				continue
 			}
 			v, present, fromFile = content, true, true
-			res.Set[x] = content
-			res.Unset = append(res.Unset, x+"_FILE")
+			if content != "" || r.AllowEmpty { // an empty file resolves nothing: X and X_FILE pass through as they were
+				res.Set[x] = content
+				res.Unset = append(res.Unset, x+"_FILE")
+			}
 		}
 		if !present || (v == "" && !r.AllowEmpty) {
 			if !r.Optional {
