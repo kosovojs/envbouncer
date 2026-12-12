@@ -57,6 +57,8 @@ CMD ["/app/server"]
 
 `distroless/static:nonroot` runs as the `nonroot` user. It has no libc, so the app binary must be static (`CGO_ENABLED=0` for Go). Everything after `--` is the command. envbouncer resolves it with `PATH` lookup first (not found: exit 127, found but not executable: exit 126), then validates. If validation fails it prints the report and exits 1. If it passes, envbouncer replaces itself with the app through `execve`: no fork and no shell. The app becomes PID 1 with the same stdio, and its exit code is the container's exit code. The child env is the container env, plus resolved `*_FILE` values and `--normalize` rewrites when enabled, with every `ENVBOUNCER_*` var removed. Nothing else is added. While validating, SIGTERM and SIGINT exit with `128+N`, so `docker stop` does not hang.
 
+`ENV ENVBOUNCER_SCHEMA=…` and `ENVBOUNCER_WARN_ONLY` can be overridden with `docker run -e`; to pin them, put `-s FILE` and `--warn-only=false` in the `ENTRYPOINT` (flags win over env vars).
+
 **Use `docker run --init` or tini.** envbouncer does not reap zombies or forward signals once it has exec'd, because by then the app *is* PID 1. If your app spawns children, run the container with `docker run --init`, or put tini in front (copy a static tini binary into the image, since `distroless/static` has none):
 
 ```dockerfile
@@ -98,7 +100,7 @@ envbouncer version
 
 | flag | env var | meaning |
 |---|---|---|
-| `-s`, `--schema FILE` | `ENVBOUNCER_SCHEMA` | Schema file. With no schema and no inline rules, envbouncer looks for `env.schema.yaml`, `env.schema.yml`, `env.schema.json` in the current directory. Nothing found: exit 2. |
+| `-s`, `--schema FILE` | `ENVBOUNCER_SCHEMA` | Schema file. With no schema and no inline rules, envbouncer looks for `env.schema.yaml`, `env.schema.yml`, `env.schema.json` in the current directory. Nothing found: exit 2. A schema with no rules: exit 2. |
 | `--env-file FILE` | | Validate this `.env` file *instead of* the process env (max 16 MiB). Not allowed with `-- CMD`. |
 | `--resolve-files` | `ENVBOUNCER_RESOLVE_FILES=1` | Resolve `NAME_FILE` vars (see below). |
 | `--normalize` | | Exec mode only: pass normalized values to the app (see below). |
@@ -219,9 +221,9 @@ A var is secret if any word of its name, in any case, is one of `password passwd
 Off by default. It follows the docker-library `file_env` convention. For each schema var `X`:
 
 - `X_FILE` is used only if `X` is in the schema, `X_FILE` is **not** in the schema, and `X` does not have `file=false`. A real `LOG_FILE=/var/log/app.log` var is therefore never treated as a reference.
-- "Set" means set and non-empty. With only `X_FILE` set, the file is read (max 1 MiB), one trailing `\n` or `\r\n` is stripped, and the content is validated as `X`.
-- Both `X` and `X_FILE` set: error (`both X and X_FILE set`). An unreadable file is an error that names the path. A file containing a NUL byte is an error. Content is never printed.
-- Only a successful resolution changes the child env: `X=<content>` is set and `X_FILE` is removed. On an error, `X` and `X_FILE` are passed on unchanged, also under `--warn-only`.
+- "Set" means set and non-empty. With only `X_FILE` set, the file is read (max 128 KiB, the kernel limit for one environment variable), one trailing `\n` or `\r\n` is stripped, and the content is validated as `X`.
+- Both `X` and `X_FILE` set: error (`both X and X_FILE set`). An unreadable file is an error that names the variable, never the path. A file containing a NUL byte is an error. Content is never printed.
+- Only a successful resolution changes the child env: `X=<content>` is set and `X_FILE` is removed. On an error, `X` and `X_FILE` are passed on unchanged, also under `--warn-only`. An empty file is not a resolution (unless `allowEmpty`).
 - It applies in `--env-file` mode too, with paths relative to the current directory.
 
 ```sh
@@ -238,7 +240,7 @@ envbouncer has its own parser with dotenv/compose semantics. It is not Docker's 
 
 - `KEY=VALUE` lines, with an optional `export ` prefix. Blank lines and `#` comment lines are skipped. CRLF line endings and a UTF-8 BOM are handled.
 - Unquoted values are trimmed, and ` #` (whitespace, then `#`) starts a comment, so `PASS=abc#123` keeps its `#`. Single quotes are literal. Double quotes allow `\n \r \t \" \\ \$`. Both kinds of quotes can span lines.
-- `$VAR`, `${VAR}`, `${VAR:-default}` and `${VAR-default}` expand from **earlier keys in the same file only**, never from the process env. An undefined var expands to `""`. `$(...)` and backticks are kept literally and never run. An expanded value may be at most 1 MiB, and all expanded values together at most 16 MiB.
+- `$VAR`, `${VAR}`, `${VAR:-default}` and `${VAR-default}` expand from **earlier keys in the same file only**, never from the process env. An undefined var expands to `""`. `$(...)` and backticks are kept literally and never run. An expanded value may be at most 1 MiB, and all expanded values together at most 16 MiB (lines with an invalid key count too).
 - Exit 2: a line without `=`, an unterminated quote or `${`, text after a closing quote, an unknown escape, nested or other `${...}` forms (`${A:?x}`).
 - Exit 1 findings, with `file:line`: duplicate keys (both lines are reported, and the last value is validated) and invalid key names.
 
