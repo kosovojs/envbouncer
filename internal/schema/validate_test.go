@@ -10,6 +10,9 @@ import (
 func TestValidate(t *testing.T) {
 	tests := []struct{ rule, v, want string }{
 		{"X: string(min=3)", "ab", "shorter than 3 characters"},
+		{"X: enum(postgres, ci)", "po\u017ftgres", "not one of postgres"},
+		{"X: enum(k, ci)", "\u212a", "not one of k"},
+		{"X: enum(Debug, ci)", "DEBUG", ""},
 		{"X: string(min=3)", "äöü", ""},
 		{"X: string(max=2)", "abc", "longer than 2 characters"},
 		{`X: string(pattern="^sk_")`, "pk_1", "does not match pattern ^sk_"},

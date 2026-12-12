@@ -71,12 +71,9 @@ func (r *Rule) Validate(v string) string {
 			return "not a boolean"
 		}
 	case "enum":
-		for _, m := range r.Values {
-			if m == v || r.CI && strings.EqualFold(m, v) {
-				return ""
-			}
+		if _, ok := r.Member(v); !ok {
+			return "not one of " + strings.Join(r.Values, ", ")
 		}
-		return "not one of " + strings.Join(r.Values, ", ")
 	case "url", "postgres-url", "mysql-url", "redis-url", "amqp-url":
 		return r.validateURL(v)
 	case "email":
@@ -174,6 +171,26 @@ func (r *Rule) validateURL(v string) string {
 		return "missing database name"
 	}
 	return ""
+}
+
+// Member returns the enum member matching v: exactly, or with ci by folding ASCII A-Z only
+// (Unicode folding would accept look-alikes such as U+017F for "s").
+func (r *Rule) Member(v string) (string, bool) {
+	for _, m := range r.Values {
+		if m == v || r.CI && foldASCII(m) == foldASCII(v) {
+			return m, true
+		}
+	}
+	return "", false
+}
+
+func foldASCII(s string) string {
+	return strings.Map(func(c rune) rune {
+		if c >= 'A' && c <= 'Z' {
+			return c + 'a' - 'A'
+		}
+		return c
+	}, s)
 }
 
 func rangeMsg(lo, hi string) string { return "out of range " + lo + ".." + hi }

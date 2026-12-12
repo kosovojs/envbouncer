@@ -116,11 +116,8 @@ func Run(rules []*schema.Rule, env map[string]string, opt Options) Result {
 					out = strconv.FormatBool(b)
 				}
 			case r.Type == "enum" && r.CI:
-				for _, m := range r.Values {
-					if strings.EqualFold(m, v) {
-						out = m
-						break
-					}
+				if m, ok := r.Member(v); ok {
+					out = m
 				}
 			}
 			if out != env[x] || fromFile {
