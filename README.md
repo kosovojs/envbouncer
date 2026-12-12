@@ -57,7 +57,7 @@ CMD ["/app/server"]
 
 `distroless/static:nonroot` runs as the `nonroot` user. It has no libc, so the app binary must be static (`CGO_ENABLED=0` for Go). Everything after `--` is the command. envbouncer resolves it with `PATH` lookup first (not found: exit 127, found but not executable: exit 126), then validates. If validation fails it prints the report and exits 1. If it passes, envbouncer replaces itself with the app through `execve`: no fork and no shell. The app becomes PID 1 with the same stdio, and its exit code is the container's exit code. The child env is the container env, plus resolved `*_FILE` values and `--normalize` rewrites when enabled, with every `ENVBOUNCER_*` var removed. Nothing else is added. While validating, SIGTERM and SIGINT exit with `128+N`, so `docker stop` does not hang.
 
-`ENV ENVBOUNCER_SCHEMA=…` and `ENVBOUNCER_WARN_ONLY` can be overridden with `docker run -e`; to pin them, put `-s FILE` and `--warn-only=false` in the `ENTRYPOINT` (flags win over env vars).
+`ENV ENVBOUNCER_SCHEMA=…`, `ENVBOUNCER_WARN_ONLY` and `ENVBOUNCER_RESOLVE_FILES` can be overridden with `docker run -e`. To pin them, put `-s FILE`, `--warn-only=false` and `--resolve-files` (or `--resolve-files=false`) in the `ENTRYPOINT`: a flag wins over its env var. An env var with an invalid boolean value still exits 2.
 
 **Use `docker run --init` or tini.** envbouncer does not reap zombies or forward signals once it has exec'd, because by then the app *is* PID 1. If your app spawns children, run the container with `docker run --init`, or put tini in front (copy a static tini binary into the image, since `distroless/static` has none):
 
