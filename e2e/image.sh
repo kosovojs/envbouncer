@@ -93,7 +93,8 @@ check "resolve-files invalid, content hidden" 1 "API_KEY" -v "$TMP/secrets:/run/
 refute "file content not leaked" sekrit-value
 check "resolve-files off by default" 1 "not set" -v "$TMP/secrets:/run/secrets:ro" -e API_KEY_FILE=/run/secrets/api_key "$IMAGE" 'API_KEY: string'
 check "resolve-files via env var" 0 "ok" -v "$TMP/secrets:/run/secrets:ro" -e API_KEY_FILE=/run/secrets/api_key -e ENVBOUNCER_RESOLVE_FILES=1 "$IMAGE" 'API_KEY: string'
-check "resolve-files unreadable" 1 "/run/secrets/nope" -e API_KEY_FILE=/run/secrets/nope "$IMAGE" --resolve-files 'API_KEY: string'
+check "resolve-files unreadable" 1 "cannot read the file named by API_KEY_FILE" -e API_KEY_FILE=/run/secrets/nope "$IMAGE" --resolve-files 'API_KEY: string'
+refute "unreadable path not printed" /run/secrets/nope
 
 # exec mode on distroless: the child is envbouncer itself
 check "exec runs child" 0 "envbouncer $VERSION" -e PORT=8080 "$IMAGE" 'PORT: port' -- "$BIN" version

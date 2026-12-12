@@ -132,8 +132,11 @@ func TestCheckInlineSkipsDiscovery(t *testing.T) {
 func TestCheckUsageErrors(t *testing.T) {
 	setup(t)
 	write(t, "bad.yaml", "PORT: nope\n")
+	write(t, "empty.yaml", "")
+	write(t, "meta.yaml", "$schema: x\n# nothing\n")
 	for _, args := range [][]string{
 		{}, {"-s", "missing.yaml"}, {"-s", "bad.yaml"}, {"--warn-only", "-s", "bad.yaml"},
+		{"-s", "empty.yaml"}, {"-s", "empty.yaml", "A?: string"}, {"-s", "meta.yaml", "A?: string"}, {"-s", "meta.yaml"},
 		{"--format", "xml", "A?: string"}, {"A: string", "A?: int"}, {"not a rule"}, {"--env-file", "missing.env", "A?: string"},
 		{"--nope"},
 	} {
@@ -192,6 +195,26 @@ func TestCheckEnvFile(t *testing.T) {
 	code, out, errs := runT(t, "--env-file", ".env", "A: string")
 	if code != 2 || !strings.Contains(errs, ".env:2:") || strings.Contains(out+errs, "S3CR3TMARKER") {
 		t.Errorf("%d %s", code, errs)
+	}
+}
+
+func TestCheckEnvFileExpansionHidden(t *testing.T) {
+	setup(t)
+	write(t, "x.env", "SRC=S3CR3TMARK\nPORT=$SRC\nQ=\"${SRC}\"\nLIT=a$\n")
+	for _, format := range []string{"text", "json"} {
+		code, out, errs := runT(t, "--env-file", "x.env", "--format", format, "SRC: string", "PORT: port", "Q: int", "LIT: int")
+		if code != 1 || strings.Contains(out+errs, "S3CR3TMARK") || !strings.Contains(out+errs, `a$`) || !strings.Contains(out+errs, "built by .env expansion") {
+			t.Errorf("%s: %d %q %q", format, code, out, errs)
+		}
+	}
+}
+
+func TestCheckEnvFileExpansionLastWins(t *testing.T) {
+	setup(t)
+	write(t, "x.env", "SRC=S3CR3TMARK\nPORT=$SRC\nPORT=80x\n")
+	code, out, errs := runT(t, "--env-file", "x.env", "SRC: string", "PORT: port")
+	if code != 1 || !strings.Contains(out+errs, "80x") || strings.Contains(out+errs, "S3CR3TMARK") {
+		t.Errorf("%d %q %q", code, out, errs)
 	}
 }
 

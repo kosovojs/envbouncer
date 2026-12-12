@@ -145,9 +145,16 @@ func validate(o options, jsonOut, stderr io.Writer) (check.Result, int) {
 	path := o.schema
 	if path == "" && len(inline) == 0 {
 		for _, n := range []string{"env.schema.yaml", "env.schema.yml", "env.schema.json"} {
-			if _, err := os.Stat(n); err == nil {
+			_, err := os.Stat(n)
+			if err == nil {
 				path = n
 				break
+			}
+			if !errors.Is(err, os.ErrNotExist) { // unreadable candidate: do not fall through to a lower-priority schema
+				return fail(fmt.Errorf("%s: cannot access schema: %v", n, err))
+			}
+			if _, lerr := os.Lstat(n); lerr == nil { // dangling symlink
+				return fail(fmt.Errorf("%s: cannot access schema: dangling symlink", n))
 			}
 		}
 		if path == "" {
@@ -159,11 +166,15 @@ func validate(o options, jsonOut, stderr io.Writer) (check.Result, int) {
 		if fileRules, err = schema.LoadFile(path); err != nil {
 			return fail(err)
 		}
+		if len(fileRules) == 0 { // an empty or truncated schema must not wave the app through, inline rules or not
+			return fail(fmt.Errorf("%s: schema has no rules", path))
+		}
 	}
 	rules := schema.Merge(fileRules, inline)
 
 	var problems []check.Problem
 	env := map[string]string{}
+	hide := map[string]bool{}
 	if o.envFile != "" {
 		entries, findings, err := loadDotenv(o.envFile)
 		if err != nil {
@@ -171,6 +182,7 @@ func validate(o options, jsonOut, stderr io.Writer) (check.Result, int) {
 		}
 		for _, e := range entries {
 			env[e.Key] = e.Value
+			hide[e.Key] = e.Expanded
 		}
 		for _, f := range findings {
 			msg := "duplicate key"
@@ -181,12 +193,13 @@ func validate(o options, jsonOut, stderr io.Writer) (check.Result, int) {
 		}
 	} else {
 		for _, kv := range os.Environ() {
-			k, v, _ := strings.Cut(kv, "=")
-			env[k] = v
+			if k, v, ok := strings.Cut(kv, "="); ok { // no "=": invisible to getenv in the app, so not a value
+				env[k] = v
+			}
 		}
 	}
 
-	res := check.Run(rules, env, check.Options{ResolveFiles: o.resolveFiles, Normalize: o.normalize})
+	res := check.Run(rules, env, check.Options{ResolveFiles: o.resolveFiles, Normalize: o.normalize, Hide: hide})
 	problems = append(problems, res.Problems...)
 	rep := check.Report{OK: len(problems) == 0, WarnOnly: o.warnOnly, Checked: res.Checked, Problems: problems}
 	if !(o.quiet && rep.OK) {

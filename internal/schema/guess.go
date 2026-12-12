@@ -1,7 +1,6 @@
 package schema
 
 import (
-	"encoding/json"
 	"net/url"
 	"strconv"
 	"strings"
@@ -13,7 +12,7 @@ func Guess(name, value string) (typ string, optional bool) {
 	if value == "" {
 		return "string", true
 	}
-	if strings.EqualFold(value, "true") || strings.EqualFold(value, "false") {
+	if f := foldASCII(value); f == "true" || f == "false" {
 		return "bool", false
 	}
 	if (&Rule{Type: "int"}).Validate(value) == "" {
@@ -32,7 +31,7 @@ func Guess(name, value string) (typ string, optional bool) {
 	if _, err := time.ParseDuration(value); err == nil && strings.ContainsAny(value, "abcdefghijklmnopqrstuvwxyzµμ") {
 		return "duration", false
 	}
-	if u, err := url.Parse(value); err == nil && u.Scheme != "" && u.Host != "" {
+	if u, err := url.Parse(value); err == nil && (&Rule{Type: "url"}).Validate(value) == "" {
 		switch strings.ToLower(u.Scheme) {
 		case "postgres", "postgresql":
 			return "postgres-url", false
@@ -48,7 +47,7 @@ func Guess(name, value string) (typ string, optional bool) {
 	if (&Rule{Type: "email"}).Validate(value) == "" {
 		return "email", false
 	}
-	if (value[0] == '{' || value[0] == '[') && json.Valid([]byte(value)) {
+	if (value[0] == '{' || value[0] == '[') && (&Rule{Type: "json"}).Validate(value) == "" {
 		return "json", false
 	}
 	return "string", false

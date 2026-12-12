@@ -44,18 +44,25 @@ const maxShown = 60
 var secretWords = map[string]bool{
 	"password": true, "passwd": true, "pass": true, "pwd": true, "secret": true, "token": true, "key": true,
 	"apikey": true, "credential": true, "credentials": true, "auth": true, "private": true, "salt": true,
+	"passphrase": true, "passcode": true,
 }
 
 var urlTypes = map[string]bool{"url": true, "postgres-url": true, "mysql-url": true, "redis-url": true, "amqp-url": true}
 
-// secretName: any word of name (split on _ - .), lowercased, is a secret word; also "*password" (sslpassword).
+var secretSuffixes = []string{"password", "passphrase", "secret", "token", "apikey", "secretkey", "privatekey", "passwd"}
+
+// secretName: lowercased, split on _ - .; true if any word, ignoring trailing digits and a plural "s",
+// is a secret word (API_KEY2, TOKENS) or ends in a secret suffix (SSLPASSWORD, ACCESSTOKEN_V2).
 func secretName(name string) bool {
-	name = strings.ToLower(name)
-	if strings.HasSuffix(name, "password") {
-		return true
-	}
-	return slices.ContainsFunc(strings.FieldsFunc(name, func(c rune) bool { return c == '_' || c == '-' || c == '.' }),
-		func(w string) bool { return secretWords[w] })
+	trim := func(w string) string { return strings.TrimRight(w, "0123456789") }
+	return slices.ContainsFunc(strings.FieldsFunc(strings.ToLower(name), func(c rune) bool { return c == '_' || c == '-' || c == '.' }),
+		func(w string) bool {
+			w = trim(w)
+			return secretWords[w] || secretWords[strings.TrimSuffix(w, "s")] ||
+				slices.ContainsFunc(secretSuffixes, func(s string) bool {
+					return strings.HasSuffix(w, s) || strings.HasSuffix(w, s+"s")
+				})
+		})
 }
 
 // IsSecret: explicit option wins, else name words. A list is also secret if its element rule is explicitly secret.
@@ -88,13 +95,13 @@ func quote(s string) string {
 }
 
 // credLike: a ":" before the last "@", in s or after lenient percent-decoding of
-// %3A, %40 and %25 (so stray "%" or double encoding can't dodge it).
+// every %HH, up to 4 layers (so stray "%" or multiple encoding can't dodge it).
 func credLike(s string) bool {
 	for range 4 {
 		if i := strings.LastIndex(s, "@"); i >= 0 && strings.Contains(s[:i], ":") {
 			return true
 		}
-		d := credDecoder.Replace(s)
+		d := unescapeOnce(s)
 		if d == s {
 			return false
 		}
@@ -103,17 +110,47 @@ func credLike(s string) bool {
 	return true // ponytail: >4 encoding layers, hide rather than keep decoding
 }
 
-var credDecoder = strings.NewReplacer("%3A", ":", "%3a", ":", "%40", "@", "%25", "%")
+// unescapeOnce decodes every well-formed %HH once and leaves anything else as is.
+func unescapeOnce(s string) string {
+	hex := func(c byte) (byte, bool) {
+		switch {
+		case c >= '0' && c <= '9':
+			return c - '0', true
+		case c >= 'a' && c <= 'f':
+			return c - 'a' + 10, true
+		case c >= 'A' && c <= 'F':
+			return c - 'A' + 10, true
+		}
+		return 0, false
+	}
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		if s[i] == '%' && i+2 < len(s) {
+			if hi, ok := hex(s[i+1]); ok {
+				if lo, ok := hex(s[i+2]); ok {
+					b.WriteByte(hi<<4 | lo)
+					i += 2
+					continue
+				}
+			}
+		}
+		b.WriteByte(s[i])
+	}
+	return b.String()
+}
 
 // redact returns the displayable form of value (URLs: scheme://[****@]host only), or why!="" if it cannot be shown safely.
 func redact(r *schema.Rule, value string) (shown, why string) {
 	shown = value
-	if urlTypes[r.Type] || strings.Contains(value, "://") {
+	if urlTypes[r.Type] || strings.Contains(value, "://") || strings.HasPrefix(strings.TrimLeft(value, " \t"), "//") {
 		u, err := url.Parse(value)
 		if err != nil {
 			return "", "unparseable URL"
 		}
 		if u.User == nil && strings.Contains(value, "@") { // '@' not parsed as userinfo: a username or password landed in scheme/opaque/host
+			return "", "possible credentials"
+		}
+		if strings.Count(value, "@") > 1 { // a second raw '@': the userinfo boundary is ambiguous, so "host" may be password text
 			return "", "possible credentials"
 		}
 		if u.Scheme != "" {
@@ -135,15 +172,18 @@ func redact(r *schema.Rule, value string) (shown, why string) {
 			}
 			return shown, ""
 		}
-		// no scheme: not a URL we can structure; hide anything structured, else fall through to the DSN check below
-		if u.Host != "" || u.RawQuery != "" || u.Fragment != "" {
-			return "", "possible credentials"
-		}
+		// no scheme: nothing in the value is known to be safe (keyword DSNs, "cmd https://…/token", "//host/…")
+		return "", "no URL scheme"
 	}
 	if credLike(value) { // DSN-style user:pw@host
 		return "", "possible credentials"
 	}
 	return shown, ""
+}
+
+// freeForm: string and json values (and their defaults) are shown only when the rule says secret=false.
+func freeForm(r *schema.Rule) bool {
+	return (r.Type == "string" || r.Type == "json") && r.Secret == nil
 }
 
 // Describe builds the message for an invalid value: value rendering + " " + msg, or a hidden marker.
@@ -153,6 +193,10 @@ func Describe(r *schema.Rule, secret bool, value, msg string) string {
 	}
 	if r.Type == "list" {
 		return msg
+	}
+	if freeForm(r) {
+		// ponytail: free-form types hold the credentials no heuristic recognises; the schema author opts in to display
+		return "value hidden (set secret=false to show): " + msg
 	}
 	shown, why := redact(r, value)
 	switch {
@@ -214,6 +258,8 @@ func WriteText(w io.Writer, rep Report, schemaPath string, color bool) {
 		}
 		nameW, typeW = max(nameW, len([]rune(names[i]))), max(typeW, len([]rune(types[i])))
 	}
+	const maxCol = 40 // longer cells overflow their column instead of padding every row
+	nameW, typeW = min(nameW, maxCol), min(typeW, maxCol)
 	var parts []string
 	if schemaPath != "" {
 		parts = append(parts, "schema: "+schemaPath)

@@ -57,6 +57,8 @@ CMD ["/app/server"]
 
 `distroless/static:nonroot` runs as the `nonroot` user. It has no libc, so the app binary must be static (`CGO_ENABLED=0` for Go). Everything after `--` is the command. envbouncer resolves it with `PATH` lookup first (not found: exit 127, found but not executable: exit 126), then validates. If validation fails it prints the report and exits 1. If it passes, envbouncer replaces itself with the app through `execve`: no fork and no shell. The app becomes PID 1 with the same stdio, and its exit code is the container's exit code. The child env is the container env, plus resolved `*_FILE` values and `--normalize` rewrites when enabled, with every `ENVBOUNCER_*` var removed. Nothing else is added. While validating, SIGTERM and SIGINT exit with `128+N`, so `docker stop` does not hang.
 
+`ENV ENVBOUNCER_SCHEMA=…`, `ENVBOUNCER_WARN_ONLY` and `ENVBOUNCER_RESOLVE_FILES` can be overridden with `docker run -e`. To pin them, put `-s FILE`, `--warn-only=false` and `--resolve-files` (or `--resolve-files=false`) in the `ENTRYPOINT`: a flag wins over its env var. An env var with an invalid boolean value still exits 2.
+
 **Use `docker run --init` or tini.** envbouncer does not reap zombies or forward signals once it has exec'd, because by then the app *is* PID 1. If your app spawns children, run the container with `docker run --init`, or put tini in front (copy a static tini binary into the image, since `distroless/static` has none):
 
 ```dockerfile
@@ -98,7 +100,7 @@ envbouncer version
 
 | flag | env var | meaning |
 |---|---|---|
-| `-s`, `--schema FILE` | `ENVBOUNCER_SCHEMA` | Schema file. With no schema and no inline rules, envbouncer looks for `env.schema.yaml`, `env.schema.yml`, `env.schema.json` in the current directory. Nothing found: exit 2. |
+| `-s`, `--schema FILE` | `ENVBOUNCER_SCHEMA` | Schema file. With no schema and no inline rules, envbouncer looks for `env.schema.yaml`, `env.schema.yml`, `env.schema.json` in the current directory. Nothing found: exit 2. A schema file with no rules: exit 2, even when inline rules are given. A discovered candidate that cannot be accessed (permission error, dangling or looping symlink): exit 2. |
 | `--env-file FILE` | | Validate this `.env` file *instead of* the process env (max 16 MiB). Not allowed with `-- CMD`. |
 | `--resolve-files` | `ENVBOUNCER_RESOLVE_FILES=1` | Resolve `NAME_FILE` vars (see below). |
 | `--normalize` | | Exec mode only: pass normalized values to the app (see below). |
@@ -140,7 +142,7 @@ NAME[?]: TYPE[(arg, arg, ...)]
 - Boolean options take only `true`/`false` (`secret=false`).
 - `schemes` splits on `|` (`schemes=http|https`). String options are never split, so `pattern='a|b'` is a regex alternation.
 - Types nest only where a type is expected: `list(of=port(min=1024), sep=';')`.
-- Schema errors (exit 2): unknown types or options, wrong option value types, duplicate vars (`TOKEN` and `TOKEN?`), duplicate options, `min` > `max`, `port(min=0)`. The message names the var and the offending token.
+- Schema errors (exit 2): unknown types or options, wrong option value types, duplicate vars (`TOKEN` and `TOKEN?`), duplicate options, `min` > `max`, `port(min=0)`, an invalid scheme name in `schemes`, an unquoted enum member containing `=`, enum members that differ only by case under `ci`, an empty option name in the object form. The message names the var and the offending token.
 
 ### Schema file
 
@@ -167,8 +169,8 @@ The object keys are `type` (required), the generic options and that type's optio
 
 | option | meaning |
 |---|---|
-| `secret` / `secret=false` | force secret on/off (overrides name detection) |
-| `default=V` | documentation only: makes the var optional and is shown in invalid-value messages of non-secret vars, redacted like a value (URL password masked, omitted entirely if it would be hidden). **Not** injected into the env. |
+| `secret` / `secret=false` | force secret on/off (overrides name detection); `secret=false` is also what makes a `string`/`json` value printable |
+| `default=V` | documentation only: makes the var optional and is shown in invalid-value messages of non-secret vars (never for lists, and for `string`/`json` only with `secret=false`), redacted like a value (URL password masked, omitted entirely if it would be hidden). **Not** injected into the env. |
 | `allowEmpty` | the empty string is a valid value (skips type checks) |
 | `desc=TEXT` | shown next to errors for this var |
 | `file=false` | never resolve `NAME_FILE` for this var |
@@ -183,9 +185,9 @@ An **unset** var is always missing. A var **set to `""`** also counts as missing
 | `int` | `-?(0\|[1-9][0-9]*)` that fits int64. No `+`, leading zeros, `_`, hex or exponent | `min`, `max` |
 | `number` | decimal float. No NaN, Inf, hex or `_` | `min`, `max` |
 | `bool` | `true/false/1/0/yes/no/on/off/t/f`, any case | `strict`: only lowercase `true`/`false` |
-| `enum(a, b, ...)` | exact match against one of the members (at least one, no duplicates) | `ci`: case-insensitive |
+| `enum(a, b, ...)` | exact match against one of the members (at least one, no duplicates) | `ci`: case-insensitive for ASCII letters |
 | `port` | an int in 1..65535 | `min`, `max` (narrow the range) |
-| `url` | parses, and has a scheme and a host | `schemes=a\|b`, `host=false` (allow no host, e.g. `file:`) |
+| `url` | parses, has a scheme and a host, and any port is 0..65535 | `schemes=a\|b`, `host=false` (allow no host, e.g. `file:`) |
 | `postgres-url` | `url(schemes=postgres\|postgresql)` | `db`: require a database name |
 | `mysql-url` | `url(schemes=mysql)` (URL form, not the Go driver DSN) | `db` |
 | `redis-url` | `url(schemes=redis\|rediss)` | |
@@ -195,7 +197,7 @@ An **unset** var is always missing. A var **set to `""`** also counts as missing
 | `ip` | an IPv4 or IPv6 address | `version=4\|6` |
 | `duration` | Go duration with a unit (`30s`, `1h30m`). `30` and `0` fail | `min`, `max` (durations) |
 | `uuid` | canonical 8-4-4-4-12 hex, any case | `version=1..8` |
-| `json` | valid JSON | |
+| `json` | valid JSON in valid UTF-8 | |
 | `list` | value split on `sep`. Each element is non-empty and valid against `of` | `of=TYPE` (default `string`), `sep=X` (default `,`), `min`, `max` (element count) |
 | `path` | a non-empty string | `exists`, `kind=file\|dir` (implies `exists`) |
 
@@ -203,14 +205,15 @@ Presets are types with tuned defaults, and your options override them: `postgres
 
 ## Secrets
 
-A var is secret if any word of its name, in any case, is one of `password passwd pass pwd secret token key apikey credential credentials auth private salt`, or the name ends in `password` (`SSLPASSWORD`, `DBPASSWORD`). Words split on `_`, `-` and `.`. So `DB_PASSWORD`, `GITHUB_TOKEN` and `STRIPE_API_KEY` are secret, and `PASSENGER_COUNT` and `MONKEY` are not. `secret` / `secret=false` overrides the detection.
+A var is secret if any word of its name, in any case, is one of `password passwd pass pwd secret token key apikey credential credentials auth private salt passphrase passcode`, or ends in `password`, `passwd`, `passphrase`, `secret`, `token`, `apikey`, `secretkey` or `privatekey` (`SSLPASSWORD`, `ACCESSTOKEN_V2`). Trailing digits and a plural `s` are ignored (`API_KEY2`, `TOKENS`). Words split on `_`, `-` and `.`. So `DB_PASSWORD`, `GITHUB_TOKEN` and `STRIPE_API_KEY` are secret, and `PASSENGER_COUNT` and `MONKEY` are not. This errs on the side of hiding (`MAX_TOKENS` counts as secret); use `secret=false` to show such a var. `secret` / `secret=false` overrides the detection.
 
 - For a secret var, messages describe the rule only, never the value, its length or its prefix: `value hidden (secret): shorter than 32 characters`.
-- Non-secret values are shown quoted, cut at 60 runes, with control characters escaped.
-- Any other value with an `@` and a `:` before the last `@` (`app:pw@tcp(db)/x`, `user:pw@host`) is hidden: `value hidden (possible credentials)`. `a@b.com` is shown. Still, mark DSN or other non-URL credential vars `secret`.
-- A URL value (URL-typed, or any value containing `://`) is shown as `scheme://host` only: userinfo becomes `****@` and any path, query or fragment becomes `/…`, e.g. `"postgres://****@db:5432/…" missing database name`. A value that does not parse is hidden (`value hidden (unparseable URL)`). A URL with an `@` outside a parsed `user:password@`, or a scheme-less value with a host, query or fragment, is hidden (`value hidden (possible credentials)`).
-- A list value is never printed. Element errors give the 1-based index only: `element #2: empty`.
+- Values of `string` and `json` vars are hidden unless the rule says `secret=false`: `value hidden (set secret=false to show): shorter than 3 characters`. Values of the other types are shown quoted, cut at 60 runes, with control characters escaped.
+- Any other value with an `@` and a `:` before the last `@` (`app:pw@tcp(db)/x`, `user:pw@host`) is hidden: `value hidden (possible credentials)`. `a@b.com` is shown. This check still applies to `string(secret=false)` vars and to the other shown types.
+- A URL value (URL-typed, or any value containing `://` or starting with `//`) is shown as `scheme://host` only: userinfo becomes `****@` and any path, query or fragment becomes `/…`, e.g. `"postgres://****@db:5432/…" missing database name`. A value that does not parse is hidden (`value hidden (unparseable URL)`). A URL with an `@` outside a parsed `user:password@` is hidden (`value hidden (possible credentials)`). So is a URL with more than one raw `@` (percent-encode `@` in passwords as `%40`). Otherwise, a value without a scheme (a keyword DSN in a URL-typed var, `//host/path`) is hidden as `value hidden (no URL scheme)`.
+- A list value is never printed. Element errors give the 1-based index only: `element #2: empty`. Its `default` is not printed either.
 - A value read from a `*_FILE` is always hidden.
+- With `--env-file`, a value containing any `$VAR` / `${…}` substitution (including a `${VAR:-default}` default) is always hidden, whatever its type and even with `secret=false`: `value hidden (built by .env expansion)`.
 - `.env` problems report `file:line` and the key, never the line's content. An invalid key is shown as `(invalid key)` in text and `"var": ""` in JSON.
 - JSON output follows the same rules.
 
@@ -219,9 +222,9 @@ A var is secret if any word of its name, in any case, is one of `password passwd
 Off by default. It follows the docker-library `file_env` convention. For each schema var `X`:
 
 - `X_FILE` is used only if `X` is in the schema, `X_FILE` is **not** in the schema, and `X` does not have `file=false`. A real `LOG_FILE=/var/log/app.log` var is therefore never treated as a reference.
-- "Set" means set and non-empty. With only `X_FILE` set, the file is read (max 1 MiB), one trailing `\n` or `\r\n` is stripped, and the content is validated as `X`.
-- Both `X` and `X_FILE` set: error (`both X and X_FILE set`). An unreadable file is an error that names the path. A file containing a NUL byte is an error. Content is never printed.
-- Only a successful resolution changes the child env: `X=<content>` is set and `X_FILE` is removed. On an error, `X` and `X_FILE` are passed on unchanged, also under `--warn-only`.
+- "Set" means set and non-empty. With only `X_FILE` set, the file is read (max 128 KiB, the kernel limit for one environment variable), one trailing `\n` or `\r\n` is stripped, and the content is validated as `X`.
+- Both `X` and `X_FILE` set: error (`both X and X_FILE set`). An unreadable file is an error that names the variable, never the path. A file containing a NUL byte is an error. Content is never printed.
+- Only a successful resolution changes the child env: `X=<content>` is set and `X_FILE` is removed. On an error, `X` and `X_FILE` are passed on unchanged, also under `--warn-only`. An empty file is not a resolution (unless `allowEmpty`).
 - It applies in `--env-file` mode too, with paths relative to the current directory.
 
 ```sh
@@ -238,13 +241,13 @@ envbouncer has its own parser with dotenv/compose semantics. It is not Docker's 
 
 - `KEY=VALUE` lines, with an optional `export ` prefix. Blank lines and `#` comment lines are skipped. CRLF line endings and a UTF-8 BOM are handled.
 - Unquoted values are trimmed, and ` #` (whitespace, then `#`) starts a comment, so `PASS=abc#123` keeps its `#`. Single quotes are literal. Double quotes allow `\n \r \t \" \\ \$`. Both kinds of quotes can span lines.
-- `$VAR`, `${VAR}`, `${VAR:-default}` and `${VAR-default}` expand from **earlier keys in the same file only**, never from the process env. An undefined var expands to `""`. `$(...)` and backticks are kept literally and never run. An expanded value may be at most 1 MiB, and all expanded values together at most 16 MiB.
+- `$VAR`, `${VAR}`, `${VAR:-default}` and `${VAR-default}` expand from **earlier keys in the same file only**, never from the process env. An undefined var expands to `""`. `$(...)` and backticks are never run; they stay in the value as text (a `$VAR` inside them is still expanded). An expanded value may be at most 1 MiB, and all expanded values together at most 16 MiB (lines with an invalid key count too).
 - Exit 2: a line without `=`, an unterminated quote or `${`, text after a closing quote, an unknown escape, nested or other `${...}` forms (`${A:?x}`).
 - Exit 1 findings, with `file:line`: duplicate keys (both lines are reported, and the last value is validated) and invalid key names.
 
 ## Output
 
-Text goes to stderr, in colour when stderr is a terminal and `NO_COLOR` is unset. Problems are grouped (`missing`; `invalid`; `env file`) and sorted by name. Invalid-value messages of non-secret vars include their `default` when it is safe to show.
+Text goes to stderr, in colour when stderr is a terminal and `NO_COLOR` is unset. Problems are grouped (`missing`; `invalid`; `env file`) and sorted by name. Invalid-value messages of non-secret vars include their `default` when it is safe to show. Lists and `string`/`json` vars without `secret=false` never show it.
 
 ```
 envbouncer: 5 problems (schema: env.schema.yaml)

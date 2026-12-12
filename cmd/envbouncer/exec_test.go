@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -85,6 +86,16 @@ func TestExec(t *testing.T) {
 		code, out, errs := runBin(t, "", tt.env, tt.args...)
 		if code != tt.code || out != tt.stdout || !strings.Contains(errs, tt.stderr) {
 			t.Errorf("%s: %d %q %q", tt.name, code, out, errs)
+		}
+	}
+}
+
+// A malformed "PORT" entry (no '=') must not mask the invalid PORT=abc, in either order.
+func TestExecMalformedEntryDoesNotMask(t *testing.T) {
+	for _, env := range [][]string{{"PORT=abc", "PORT"}, {"PORT", "PORT=abc"}} {
+		code, out, errs := runBin(t, "", env, "PORT?: port", "--", "/bin/sh", "-c", "echo RAN")
+		if code != 1 || out != "" {
+			t.Errorf("%q: %d %q %q", env, code, out, errs)
 		}
 	}
 }
@@ -186,5 +197,34 @@ func TestExecEmptyAndDotNamesNotFound(t *testing.T) {
 		if code, out, errs := runBin(t, "", nil, "X?: int", "--", name); code != 127 || out != "" || !strings.Contains(errs, "not found") {
 			t.Errorf("%q: %d %q %q", name, code, out, errs)
 		}
+	}
+}
+
+func TestChildEnvDropsMalformed(t *testing.T) {
+	got := childEnv([]string{"A=1", "PORT", "ENVBOUNCER_SCHEMA=x", "B=2"}, map[string]string{"PORT": "80"}, nil)
+	if want := []string{"A=1", "B=2", "PORT=80"}; !slices.Equal(got, want) {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestSchemaDiscoveryStopsOnDanglingSymlink(t *testing.T) {
+	setup(t)
+	if err := os.Symlink("no-such-target", "env.schema.yaml"); err != nil {
+		t.Skip(err)
+	}
+	write(t, "env.schema.yml", "A?: string\n")
+	if code, _, errs := runT(t); code != 2 || !strings.Contains(errs, "env.schema.yaml: cannot access schema") {
+		t.Errorf("%d %q", code, errs)
+	}
+}
+
+func TestSchemaDiscoveryStopsOnBrokenCandidate(t *testing.T) {
+	setup(t)
+	if err := os.Symlink("env.schema.yaml", "env.schema.yaml"); err != nil { // self-loop: stat fails with ELOOP
+		t.Skip(err)
+	}
+	write(t, "env.schema.yml", "A?: string\n")
+	if code, _, errs := runT(t); code != 2 || !strings.Contains(errs, "env.schema.yaml: cannot access schema") {
+		t.Errorf("%d %q", code, errs)
 	}
 }

@@ -153,6 +153,9 @@ func (l *loader) object(m *yaml.Node, top bool) (e Expr, req *bool, err error) {
 			return e, nil, l.errf(k, "option names must be strings")
 		}
 		key := k.Value
+		if key == "" {
+			return e, nil, l.errf(k, "option names must be non-empty")
+		}
 		if seen[key] {
 			return e, nil, l.errf(k, "duplicate key %q", key)
 		}

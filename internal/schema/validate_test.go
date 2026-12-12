@@ -10,6 +10,10 @@ import (
 func TestValidate(t *testing.T) {
 	tests := []struct{ rule, v, want string }{
 		{"X: string(min=3)", "ab", "shorter than 3 characters"},
+		{"X: enum(postgres, ci)", "po\u017ftgres", "not one of postgres"},
+		{"X: enum(k, ci)", "\u212a", "not one of k"},
+		{"X: enum(a, ci)", "\xff", "not one of a"},
+		{"X: enum(Debug, ci)", "DEBUG", ""},
 		{"X: string(min=3)", "äöü", ""},
 		{"X: string(max=2)", "abc", "longer than 2 characters"},
 		{`X: string(pattern="^sk_")`, "pk_1", "does not match pattern ^sk_"},
@@ -34,6 +38,8 @@ func TestValidate(t *testing.T) {
 		{"X: enum(debug, info)", "info", ""}, {"X: enum(debug, info)", "INFO", "not one of debug, info"},
 		{"X: enum(debug, info, ci)", "INFO", ""},
 		{"X: url", "https://example.com/x", ""}, {"X: url", "example.com", "missing scheme"},
+		{"X: url", "http://h:99999999/", "invalid port"},
+		{"X: url", "http://h:65535/", ""}, {"X: url", "http://h/", ""},
 		{"X: url", "https://", "missing host"}, {"X: url", "file:///tmp/x", "missing host"},
 		{"X: url(host=false)", "file:///tmp/x", ""}, {"X: url", "http://[::1", "unparseable URL"},
 		{"X: url(schemes=https)", "http://a", "scheme must be one of https"},
@@ -63,6 +69,7 @@ func TestValidate(t *testing.T) {
 		{"X: uuid", "123e4567e89b12d3a456426614174000", "not a UUID"},
 		{"X: uuid(version=4)", "123e4567-e89b-12d3-a456-426614174000", "not a version 4 UUID"},
 		{"X: json", `{"a":1}`, ""}, {"X: json", "[1]", ""}, {"X: json", "{a:1}", "not valid JSON"},
+		{"X: json", "[\"\xff\"]", "not valid JSON"},
 		{"X: list", "a,b", ""}, {"X: list", "a,,b", "element #2: empty"},
 		{"X: list(of=port)", "80,99999", "element #2: out of range 1..65535"},
 		{"X: list(of=port, sep=';')", "80;443", ""}, {"X: list(min=2)", "a", "element count out of range 2.."},
@@ -126,5 +133,14 @@ func TestParseBool(t *testing.T) {
 		if _, ok := ParseBool(s); ok {
 			t.Errorf("%q accepted", s)
 		}
+	}
+}
+
+func TestFoldASCIIKeepsInvalidBytes(t *testing.T) {
+	if foldASCII("\xffA") == foldASCII("\xfeA") {
+		t.Error("different invalid bytes fold equal")
+	}
+	if foldASCII("AbC") != "abc" {
+		t.Error("AbC not folded")
 	}
 }

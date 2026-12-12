@@ -60,6 +60,8 @@ type typeSpec struct {
 
 type opts = map[string]optKind
 
+var schemeRE = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*$`) // RFC 3986 scheme
+
 var genericOpts = opts{"secret": kBool, "default": kStr, "allowEmpty": kBool, "desc": kStr, "file": kBool}
 
 // bareFlags may be written without "=true".
@@ -127,6 +129,9 @@ func Build(name string, optional bool, e Expr) (*Rule, error) {
 			if a.Sub != nil {
 				return nil, errf("enum member cannot be a nested type")
 			}
+			if !a.Quoted && strings.Contains(a.Value, "=") {
+				return nil, errf("enum member %q contains \"=\": quote it, or write an option as name=value with no space before \"=\"", a.Value)
+			}
 			for _, v := range r.Values {
 				if v == a.Value {
 					return nil, errf("duplicate enum member %q", v)
@@ -154,6 +159,16 @@ func Build(name string, optional bool, e Expr) (*Rule, error) {
 			if a.Key == "exists" && a.Value == "false" {
 				return nil, errf("kind implies exists; exists=false not allowed")
 			}
+		}
+	}
+	if r.CI {
+		seenCI := map[string]bool{}
+		for _, v := range r.Values {
+			f := foldASCII(v)
+			if seenCI[f] {
+				return nil, errf("duplicate enum member %q (ci)", v)
+			}
+			seenCI[f] = true
 		}
 	}
 	if e.Type == "enum" && len(r.Values) == 0 {
@@ -290,6 +305,9 @@ func (r *Rule) set(name string, k optKind, a Arg) error {
 		for i, p := range parts {
 			if p == "" {
 				return fmt.Errorf("empty scheme")
+			}
+			if !schemeRE.MatchString(p) {
+				return fmt.Errorf("invalid scheme %q", p)
 			}
 			parts[i] = strings.ToLower(p)
 		}

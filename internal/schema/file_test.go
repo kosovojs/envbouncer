@@ -95,6 +95,7 @@ func TestLoadFileErrors(t *testing.T) {
 	tests := []struct{ body, want string }{
 		{"TOKEN: string\nTOKEN?: string\n", "TOKEN"},
 		{"PORT: port\nPORT: int\n", "PORT"},
+		{"A: {type: enum, values: [a], \"\": b}\n", "option names must be non-empty"},
 		{"API_KEY:\n  type: string\n  min: 1\n  min: 2\n", `duplicate key "min"`},
 		{"X?:\n  type: string\n  required: true\n", "required"},
 		{"X:\n  type: string\n  required: true\n  default: a\n", "default"},
