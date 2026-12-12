@@ -92,6 +92,7 @@ func TestDescribe(t *testing.T) {
 		{"DB: postgres-url", false, "postgres://user:pa@ss/word@server/db", "m", "value hidden (possible credentials): m"},
 		{"DB: postgres-url", false, "postgres://user:pa%40ss@server/db", "m", `"postgres://****@server/…" m`},
 		{"H: host", false, "//server/hook/TOKENLEAK", "m", "value hidden (no URL scheme): m"},
+		{"N: int", false, "user%25%33%41pw%40host", "not an integer", "value hidden (possible credentials): not an integer"},
 	}
 	for _, tt := range tests {
 		if got := Describe(rule(t, tt.rule), tt.secret, tt.value, tt.msg); got != tt.want {

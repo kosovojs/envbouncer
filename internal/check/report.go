@@ -95,13 +95,13 @@ func quote(s string) string {
 }
 
 // credLike: a ":" before the last "@", in s or after lenient percent-decoding of
-// %3A, %40 and %25 (so stray "%" or double encoding can't dodge it).
+// every %HH, up to 4 layers (so stray "%" or multiple encoding can't dodge it).
 func credLike(s string) bool {
 	for range 4 {
 		if i := strings.LastIndex(s, "@"); i >= 0 && strings.Contains(s[:i], ":") {
 			return true
 		}
-		d := credDecoder.Replace(s)
+		d := unescapeOnce(s)
 		if d == s {
 			return false
 		}
@@ -110,7 +110,34 @@ func credLike(s string) bool {
 	return true // ponytail: >4 encoding layers, hide rather than keep decoding
 }
 
-var credDecoder = strings.NewReplacer("%3A", ":", "%3a", ":", "%40", "@", "%25", "%")
+// unescapeOnce decodes every well-formed %HH once and leaves anything else as is.
+func unescapeOnce(s string) string {
+	hex := func(c byte) (byte, bool) {
+		switch {
+		case c >= '0' && c <= '9':
+			return c - '0', true
+		case c >= 'a' && c <= 'f':
+			return c - 'a' + 10, true
+		case c >= 'A' && c <= 'F':
+			return c - 'A' + 10, true
+		}
+		return 0, false
+	}
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		if s[i] == '%' && i+2 < len(s) {
+			if hi, ok := hex(s[i+1]); ok {
+				if lo, ok := hex(s[i+2]); ok {
+					b.WriteByte(hi<<4 | lo)
+					i += 2
+					continue
+				}
+			}
+		}
+		b.WriteByte(s[i])
+	}
+	return b.String()
+}
 
 // redact returns the displayable form of value (URLs: scheme://[****@]host only), or why!="" if it cannot be shown safely.
 func redact(r *schema.Rule, value string) (shown, why string) {
