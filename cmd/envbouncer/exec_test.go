@@ -90,6 +90,16 @@ func TestExec(t *testing.T) {
 	}
 }
 
+// A malformed "PORT" entry (no '=') must not mask the invalid PORT=abc, in either order.
+func TestExecMalformedEntryDoesNotMask(t *testing.T) {
+	for _, env := range [][]string{{"PORT=abc", "PORT"}, {"PORT", "PORT=abc"}} {
+		code, out, errs := runBin(t, "", env, "PORT?: port", "--", "/bin/sh", "-c", "echo RAN")
+		if code != 1 || out != "" {
+			t.Errorf("%q: %d %q %q", env, code, out, errs)
+		}
+	}
+}
+
 func TestExecNotExecutable(t *testing.T) {
 	dir := t.TempDir()
 	f := filepath.Join(dir, "plain")
