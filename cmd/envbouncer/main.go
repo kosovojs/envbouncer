@@ -161,6 +161,9 @@ func validate(o options, jsonOut, stderr io.Writer) (check.Result, int) {
 		}
 	}
 	rules := schema.Merge(fileRules, inline)
+	if len(rules) == 0 { // an empty or truncated schema must not wave the app through
+		return fail(fmt.Errorf("%s: schema has no rules", path))
+	}
 
 	var problems []check.Problem
 	env := map[string]string{}

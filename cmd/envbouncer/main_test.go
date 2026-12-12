@@ -132,8 +132,11 @@ func TestCheckInlineSkipsDiscovery(t *testing.T) {
 func TestCheckUsageErrors(t *testing.T) {
 	setup(t)
 	write(t, "bad.yaml", "PORT: nope\n")
+	write(t, "empty.yaml", "")
+	write(t, "meta.yaml", "$schema: x\n# nothing\n")
 	for _, args := range [][]string{
 		{}, {"-s", "missing.yaml"}, {"-s", "bad.yaml"}, {"--warn-only", "-s", "bad.yaml"},
+		{"-s", "empty.yaml"}, {"-s", "meta.yaml"},
 		{"--format", "xml", "A?: string"}, {"A: string", "A?: int"}, {"not a rule"}, {"--env-file", "missing.env", "A?: string"},
 		{"--nope"},
 	} {
