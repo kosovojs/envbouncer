@@ -100,7 +100,7 @@ envbouncer version
 
 | flag | env var | meaning |
 |---|---|---|
-| `-s`, `--schema FILE` | `ENVBOUNCER_SCHEMA` | Schema file. With no schema and no inline rules, envbouncer looks for `env.schema.yaml`, `env.schema.yml`, `env.schema.json` in the current directory. Nothing found: exit 2. A schema file with no rules: exit 2, even when inline rules are given. A candidate that exists but cannot be accessed: exit 2. |
+| `-s`, `--schema FILE` | `ENVBOUNCER_SCHEMA` | Schema file. With no schema and no inline rules, envbouncer looks for `env.schema.yaml`, `env.schema.yml`, `env.schema.json` in the current directory. Nothing found: exit 2. A schema file with no rules: exit 2, even when inline rules are given. A discovered candidate that cannot be accessed (permission error, dangling or looping symlink): exit 2. |
 | `--env-file FILE` | | Validate this `.env` file *instead of* the process env (max 16 MiB). Not allowed with `-- CMD`. |
 | `--resolve-files` | `ENVBOUNCER_RESOLVE_FILES=1` | Resolve `NAME_FILE` vars (see below). |
 | `--normalize` | | Exec mode only: pass normalized values to the app (see below). |
