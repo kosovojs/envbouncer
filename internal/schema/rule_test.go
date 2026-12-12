@@ -72,6 +72,8 @@ func TestBuildErrors(t *testing.T) {
 		{"X: string(ci)", "only enum"},
 		{"X: enum()", "enum"},
 		{"X: enum(a, a)", `duplicate`},
+		{"X: url(schemes='https ')", "invalid scheme"},
+		{"X: url(schemes=https:)", "invalid scheme"},
 		{"X: bool(strict=yes)", "strict"},
 		{"X: int(min=abc)", "min"},
 		{"X: int(min=007)", "min"},
