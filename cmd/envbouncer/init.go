@@ -54,7 +54,7 @@ func runInit(args []string, stdout, stderr io.Writer) int {
 	if fromEnv {
 		for _, e := range os.Environ() {
 			k, v, _ := strings.Cut(e, "=")
-			if !schema.ValidName(k) {
+			if !schema.ValidName(k) || strings.HasPrefix(k, "ENVBOUNCER_") {
 				continue
 			}
 			if prefix != "" && !strings.HasPrefix(k, prefix) ||
@@ -98,7 +98,9 @@ func runInit(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(&b, "%s%s: %s\n", x.k, q, typ)
 	}
 	if out == "" {
-		io.WriteString(stdout, b.String())
+		if _, err := io.WriteString(stdout, b.String()); err != nil {
+			return fail(err)
+		}
 		return 0
 	}
 	flags := os.O_WRONLY | os.O_CREATE | os.O_EXCL
