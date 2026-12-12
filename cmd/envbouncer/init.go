@@ -53,8 +53,8 @@ func runInit(args []string, stdout, stderr io.Writer) int {
 	source := "environment"
 	if fromEnv {
 		for _, e := range os.Environ() {
-			k, v, _ := strings.Cut(e, "=")
-			if !schema.ValidName(k) || strings.HasPrefix(k, "ENVBOUNCER_") {
+			k, v, ok := strings.Cut(e, "=")
+			if !ok || !schema.ValidName(k) || strings.HasPrefix(k, "ENVBOUNCER_") {
 				continue
 			}
 			if prefix != "" && !strings.HasPrefix(k, prefix) ||
