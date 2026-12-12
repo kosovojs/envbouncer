@@ -22,7 +22,7 @@ func rules(t *testing.T, s ...string) []*schema.Rule {
 func TestRunMissingEmpty(t *testing.T) {
 	five := "5"
 	res := Run(rules(t, "U: string", "E: string", "OU?: string", "OE?: string(default=x)",
-		"AE: string(allowEmpty)", "AU: string(allowEmpty)", "P: port", "K: string(min=32, desc='Stripe key')", "API_KEY: string(min=32)",
+		"AE: string(allowEmpty)", "AU: string(allowEmpty)", "P: port", "K: string(min=32, desc='Stripe key', secret=false)", "API_KEY: string(min=32)",
 		"D: int(default=5)", "S_TOKEN: string(min=9, default=abc)"),
 		map[string]string{"E": "", "P": " 8080", "K": "short", "AE": "", "API_KEY": "sk_S3CR3T", "D": "x", "S_TOKEN": "short"}, Options{})
 	want := []Problem{

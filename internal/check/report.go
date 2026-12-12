@@ -152,6 +152,10 @@ func Describe(r *schema.Rule, secret bool, value, msg string) string {
 	if r.Type == "list" {
 		return msg
 	}
+	if (r.Type == "string" || r.Type == "json") && r.Secret == nil {
+		// ponytail: free-form types hold the credentials no heuristic recognises; the schema author opts in to display
+		return "value hidden (set secret=false to show): " + msg
+	}
 	shown, why := redact(r, value)
 	switch {
 	case why == "unparseable URL" && msg == "unparseable URL":
