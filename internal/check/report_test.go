@@ -29,6 +29,8 @@ func TestIsSecret(t *testing.T) {
 		{"HOSTS: list(of=string(secret))", true}, {"AUTH_HOSTS: list", true}, {"HOSTS: list", false}, {"TOKENS: list", true},
 		{"API_KEYS: int", true}, {"API_KEY2: uuid", true}, {"SECRETKEY: int", true}, {"ACCESSTOKEN: int", true},
 		{"PASSPHRASE: int", true}, {"PASSCODES: int", true}, {"DB_PASSWORDS: int", true},
+		{"DBPASSWORD_2: int", true}, {"ACCESSTOKEN_V2: int", true}, {"CLIENTSECRET_PROD: int", true},
+		{"PRIVATEKEY: int", true}, {"DBPASSWD: int", true},
 		{"KEYSTONE_URL: url", false}, {"COMPASS: int", false}, {"CLASS: int", false},
 	}
 	for _, tt := range tests {

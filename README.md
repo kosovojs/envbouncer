@@ -205,7 +205,7 @@ Presets are types with tuned defaults, and your options override them: `postgres
 
 ## Secrets
 
-A var is secret if any word of its name, in any case, is one of `password passwd pass pwd secret token key apikey credential credentials auth private salt passphrase passcode`, or the name ends in `password`, `passphrase`, `secret`, `token`, `apikey` or `secretkey` (`SSLPASSWORD`, `ACCESSTOKEN`). Trailing digits and a plural `s` are ignored (`API_KEY2`, `TOKENS`). Words split on `_`, `-` and `.`. So `DB_PASSWORD`, `GITHUB_TOKEN` and `STRIPE_API_KEY` are secret, and `PASSENGER_COUNT` and `MONKEY` are not. `secret` / `secret=false` overrides the detection.
+A var is secret if any word of its name, in any case, is one of `password passwd pass pwd secret token key apikey credential credentials auth private salt passphrase passcode`, or ends in `password`, `passwd`, `passphrase`, `secret`, `token`, `apikey`, `secretkey` or `privatekey` (`SSLPASSWORD`, `ACCESSTOKEN_V2`). Trailing digits and a plural `s` are ignored (`API_KEY2`, `TOKENS`). Words split on `_`, `-` and `.`. So `DB_PASSWORD`, `GITHUB_TOKEN` and `STRIPE_API_KEY` are secret, and `PASSENGER_COUNT` and `MONKEY` are not. This errs on the side of hiding (`MAX_TOKENS` counts as secret); use `secret=false` to show such a var. `secret` / `secret=false` overrides the detection.
 
 - For a secret var, messages describe the rule only, never the value, its length or its prefix: `value hidden (secret): shorter than 32 characters`.
 - Values of `string` and `json` vars are hidden unless the rule says `secret=false`: `value hidden (set secret=false to show): shorter than 3 characters`. Values of the other types are shown quoted, cut at 60 runes, with control characters escaped.
