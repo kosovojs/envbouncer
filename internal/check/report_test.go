@@ -273,3 +273,14 @@ func TestOpaqueAndStrayPercentCredentialHidden(t *testing.T) {
 		}
 	}
 }
+
+func TestWriteTextCapsPadding(t *testing.T) {
+	var b strings.Builder
+	WriteText(&b, Report{Checked: 2, Problems: []Problem{
+		{Var: strings.Repeat("A", 5000), Kind: KindInvalid, Message: "bad"},
+		{Var: "B", Kind: KindInvalid, Message: "bad"},
+	}}, "", false)
+	if b.Len() >= 6000 {
+		t.Errorf("output %d bytes", b.Len())
+	}
+}

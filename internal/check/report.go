@@ -258,6 +258,8 @@ func WriteText(w io.Writer, rep Report, schemaPath string, color bool) {
 		}
 		nameW, typeW = max(nameW, len([]rune(names[i]))), max(typeW, len([]rune(types[i])))
 	}
+	const maxCol = 40 // longer cells overflow their column instead of padding every row
+	nameW, typeW = min(nameW, maxCol), min(typeW, maxCol)
 	var parts []string
 	if schemaPath != "" {
 		parts = append(parts, "schema: "+schemaPath)
