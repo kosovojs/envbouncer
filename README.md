@@ -167,7 +167,7 @@ The object keys are `type` (required), the generic options and that type's optio
 
 | option | meaning |
 |---|---|
-| `secret` / `secret=false` | force secret on/off (overrides name detection) |
+| `secret` / `secret=false` | force secret on/off (overrides name detection); `secret=false` is also what makes a `string`/`json` value printable |
 | `default=V` | documentation only: makes the var optional and is shown in invalid-value messages of non-secret vars, redacted like a value (URL password masked, omitted entirely if it would be hidden). **Not** injected into the env. |
 | `allowEmpty` | the empty string is a valid value (skips type checks) |
 | `desc=TEXT` | shown next to errors for this var |
@@ -206,10 +206,10 @@ Presets are types with tuned defaults, and your options override them: `postgres
 A var is secret if any word of its name, in any case, is one of `password passwd pass pwd secret token key apikey credential credentials auth private salt`, or the name ends in `password` (`SSLPASSWORD`, `DBPASSWORD`). Words split on `_`, `-` and `.`. So `DB_PASSWORD`, `GITHUB_TOKEN` and `STRIPE_API_KEY` are secret, and `PASSENGER_COUNT` and `MONKEY` are not. `secret` / `secret=false` overrides the detection.
 
 - For a secret var, messages describe the rule only, never the value, its length or its prefix: `value hidden (secret): shorter than 32 characters`.
-- Non-secret values are shown quoted, cut at 60 runes, with control characters escaped.
+- Values of `string` and `json` vars are hidden unless the rule says `secret=false`: `value hidden (set secret=false to show): shorter than 3 characters`. Values of the other types are shown quoted, cut at 60 runes, with control characters escaped.
 - Any other value with an `@` and a `:` before the last `@` (`app:pw@tcp(db)/x`, `user:pw@host`) is hidden: `value hidden (possible credentials)`. `a@b.com` is shown. Still, mark DSN or other non-URL credential vars `secret`.
-- A URL value (URL-typed, or any value containing `://`) is shown as `scheme://host` only: userinfo becomes `****@` and any path, query or fragment becomes `/…`, e.g. `"postgres://****@db:5432/…" missing database name`. A value that does not parse is hidden (`value hidden (unparseable URL)`). A URL with an `@` outside a parsed `user:password@`, or a scheme-less value with a host, query or fragment, is hidden (`value hidden (possible credentials)`).
-- A list value is never printed. Element errors give the 1-based index only: `element #2: empty`.
+- A URL value (URL-typed, or any value containing `://`) is shown as `scheme://host` only: userinfo becomes `****@` and any path, query or fragment becomes `/…`, e.g. `"postgres://****@db:5432/…" missing database name`. A value that does not parse is hidden (`value hidden (unparseable URL)`). A URL with an `@` outside a parsed `user:password@`, and any such value without a scheme (a keyword DSN in a URL-typed var, `//host/path`), is hidden (`value hidden (possible credentials)`).
+- A list value is never printed. Element errors give the 1-based index only: `element #2: empty`. Its `default` is not printed either.
 - A value read from a `*_FILE` is always hidden.
 - `.env` problems report `file:line` and the key, never the line's content. An invalid key is shown as `(invalid key)` in text and `"var": ""` in JSON.
 - JSON output follows the same rules.
