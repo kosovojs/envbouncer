@@ -129,6 +129,9 @@ func Build(name string, optional bool, e Expr) (*Rule, error) {
 			if a.Sub != nil {
 				return nil, errf("enum member cannot be a nested type")
 			}
+			if !a.Quoted && strings.Contains(a.Value, "=") {
+				return nil, errf("unexpected %q: write options as name=value with no space before \"=\", or quote the member", a.Value)
+			}
 			for _, v := range r.Values {
 				if v == a.Value {
 					return nil, errf("duplicate enum member %q", v)
@@ -156,6 +159,16 @@ func Build(name string, optional bool, e Expr) (*Rule, error) {
 			if a.Key == "exists" && a.Value == "false" {
 				return nil, errf("kind implies exists; exists=false not allowed")
 			}
+		}
+	}
+	if r.CI {
+		seenCI := map[string]bool{}
+		for _, v := range r.Values {
+			f := foldASCII(v)
+			if seenCI[f] {
+				return nil, errf("duplicate enum member %q (ci)", v)
+			}
+			seenCI[f] = true
 		}
 	}
 	if e.Type == "enum" && len(r.Values) == 0 {

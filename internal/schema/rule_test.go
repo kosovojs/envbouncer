@@ -26,6 +26,7 @@ func TestBuild(t *testing.T) {
 		ok func(r *Rule) bool
 	}{
 		{"P: port(min=1024)", func(r *Rule) bool { return *r.Min == 1024 && *r.Max == 65535 }},
+		{"E: enum('a=b', c)", func(r *Rule) bool { return reflect.DeepEqual(r.Values, []string{"a=b", "c"}) }},
 		{"P: port", func(r *Rule) bool { return *r.Min == 1 && *r.Max == 65535 }},
 		{"D: postgres-url", func(r *Rule) bool {
 			return reflect.DeepEqual(r.Schemes, []string{"postgres", "postgresql"}) && !r.DB
@@ -72,6 +73,8 @@ func TestBuildErrors(t *testing.T) {
 		{"X: string(ci)", "only enum"},
 		{"X: enum()", "enum"},
 		{"X: enum(a, a)", `duplicate`},
+		{"X: enum(a, A, ci)", "duplicate enum member"},
+		{"X: enum(a, ci =true)", `unexpected "ci =true"`},
 		{"X: url(schemes='https ')", "invalid scheme"},
 		{"X: url(schemes=https:)", "invalid scheme"},
 		{"X: bool(strict=yes)", "strict"},
