@@ -190,12 +190,13 @@ func (r *Rule) Member(v string) (string, bool) {
 }
 
 func foldASCII(s string) string {
-	return strings.Map(func(c rune) rune {
+	b := []byte(s)
+	for i, c := range b {
 		if c >= 'A' && c <= 'Z' {
-			return c + 'a' - 'A'
+			b[i] = c + 'a' - 'A'
 		}
-		return c
-	}, s)
+	}
+	return string(b)
 }
 
 func rangeMsg(lo, hi string) string { return "out of range " + lo + ".." + hi }

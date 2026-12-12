@@ -12,6 +12,7 @@ func TestValidate(t *testing.T) {
 		{"X: string(min=3)", "ab", "shorter than 3 characters"},
 		{"X: enum(postgres, ci)", "po\u017ftgres", "not one of postgres"},
 		{"X: enum(k, ci)", "\u212a", "not one of k"},
+		{"X: enum(a, ci)", "\xff", "not one of a"},
 		{"X: enum(Debug, ci)", "DEBUG", ""},
 		{"X: string(min=3)", "äöü", ""},
 		{"X: string(max=2)", "abc", "longer than 2 characters"},
@@ -131,5 +132,14 @@ func TestParseBool(t *testing.T) {
 		if _, ok := ParseBool(s); ok {
 			t.Errorf("%q accepted", s)
 		}
+	}
+}
+
+func TestFoldASCIIKeepsInvalidBytes(t *testing.T) {
+	if foldASCII("\xffA") == foldASCII("\xfeA") {
+		t.Error("different invalid bytes fold equal")
+	}
+	if foldASCII("AbC") != "abc" {
+		t.Error("AbC not folded")
 	}
 }
