@@ -213,7 +213,7 @@ A var is secret if any word of its name, in any case, is one of `password passwd
 - A URL value (URL-typed, or any value containing `://` or starting with `//`) is shown as `scheme://host` only: userinfo becomes `****@` and any path, query or fragment becomes `/…`, e.g. `"postgres://****@db:5432/…" missing database name`. A value that does not parse is hidden (`value hidden (unparseable URL)`). A URL with an `@` outside a parsed `user:password@` is hidden (`value hidden (possible credentials)`). So is a URL with more than one raw `@` (percent-encode `@` in passwords as `%40`). Otherwise, a value without a scheme (a keyword DSN in a URL-typed var, `//host/path`) is hidden as `value hidden (no URL scheme)`.
 - A list value is never printed. Element errors give the 1-based index only: `element #2: empty`. Its `default` is not printed either.
 - A value read from a `*_FILE` is always hidden.
-- With `--env-file`, a value that was built by `$VAR` expansion is always hidden, whatever its type.
+- With `--env-file`, a value containing any `$VAR` / `${…}` substitution (including a `${VAR:-default}` default) is always hidden, whatever its type and even with `secret=false`: `value hidden (built by .env expansion)`.
 - `.env` problems report `file:line` and the key, never the line's content. An invalid key is shown as `(invalid key)` in text and `"var": ""` in JSON.
 - JSON output follows the same rules.
 

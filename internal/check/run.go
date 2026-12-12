@@ -99,11 +99,16 @@ func Run(rules []*schema.Rule, env map[string]string, opt Options) Result {
 		if v == "" { // allowEmpty: valid, no type checks
 			continue
 		}
-		secret := fromFile || opt.Hide[x] || IsSecret(r)
+		inherent := fromFile || IsSecret(r)
+		secret := inherent || opt.Hide[x]
 		if msg := r.Validate(v); msg != "" {
-			msg = Describe(r, secret, v, msg)
+			if secret && !inherent { // hidden only because .env expansion built it
+				msg = "value hidden (built by .env expansion): " + msg
+			} else {
+				msg = Describe(r, secret, v, msg)
+			}
 			var def *string
-			if r.Default != nil && !secret && r.Type != "list" && !freeForm(r) {
+			if r.Default != nil && !inherent && r.Type != "list" && !freeForm(r) {
 				if shown, why := redact(r, *r.Default); why == "" {
 					msg += " (default: " + quote(shown) + ")"
 					def = &shown
