@@ -26,7 +26,10 @@ func TestIsSecret(t *testing.T) {
 		{"APIKEY: string", true}, {"db_pass: string", true}, {"DBPASSWORD: string", true}, {"AUTH: string", true}, {"JWT_SALT: string", true},
 		{"PASSENGER_COUNT: int", false}, {"MONKEY: string", false}, {"KEYBOARD_LAYOUT: string", false}, {"TOKENIZER: string", false},
 		{"GITHUB_TOKEN: string(secret=false)", false}, {"PORT: port(secret)", true},
-		{"HOSTS: list(of=string(secret))", true}, {"AUTH_HOSTS: list", true}, {"HOSTS: list", false}, {"TOKENS: list", false},
+		{"HOSTS: list(of=string(secret))", true}, {"AUTH_HOSTS: list", true}, {"HOSTS: list", false}, {"TOKENS: list", true},
+		{"API_KEYS: int", true}, {"API_KEY2: uuid", true}, {"SECRETKEY: int", true}, {"ACCESSTOKEN: int", true},
+		{"PASSPHRASE: int", true}, {"PASSCODES: int", true}, {"DB_PASSWORDS: int", true},
+		{"KEYSTONE_URL: url", false}, {"COMPASS: int", false}, {"CLASS: int", false},
 	}
 	for _, tt := range tests {
 		if got := IsSecret(rule(t, tt.rule)); got != tt.want {

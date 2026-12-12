@@ -44,18 +44,25 @@ const maxShown = 60
 var secretWords = map[string]bool{
 	"password": true, "passwd": true, "pass": true, "pwd": true, "secret": true, "token": true, "key": true,
 	"apikey": true, "credential": true, "credentials": true, "auth": true, "private": true, "salt": true,
+	"passphrase": true, "passcode": true,
 }
 
 var urlTypes = map[string]bool{"url": true, "postgres-url": true, "mysql-url": true, "redis-url": true, "amqp-url": true}
 
-// secretName: any word of name (split on _ - .), lowercased, is a secret word; also "*password" (sslpassword).
+var secretSuffixes = []string{"password", "passphrase", "secret", "token", "apikey", "secretkey"}
+
+// secretName: lowercased; a word (split on _ - .) is a secret word, ignoring trailing digits and a plural "s"
+// (API_KEY2, TOKENS); or the whole name, likewise trimmed, ends in a secret suffix (SSLPASSWORD, ACCESSTOKEN).
 func secretName(name string) bool {
+	trim := func(w string) string { return strings.TrimRight(w, "0123456789") }
 	name = strings.ToLower(name)
-	if strings.HasSuffix(name, "password") {
+	if whole := trim(name); slices.ContainsFunc(secretSuffixes, func(s string) bool {
+		return strings.HasSuffix(whole, s) || strings.HasSuffix(whole, s+"s")
+	}) {
 		return true
 	}
 	return slices.ContainsFunc(strings.FieldsFunc(name, func(c rune) bool { return c == '_' || c == '-' || c == '.' }),
-		func(w string) bool { return secretWords[w] })
+		func(w string) bool { w = trim(w); return secretWords[w] || secretWords[strings.TrimSuffix(w, "s")] })
 }
 
 // IsSecret: explicit option wins, else name words. A list is also secret if its element rule is explicitly secret.
