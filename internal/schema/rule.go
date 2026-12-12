@@ -60,7 +60,7 @@ type typeSpec struct {
 
 type opts = map[string]optKind
 
-var schemeRE = regexp.MustCompile(`^[a-z][a-z0-9+.-]*$`) // RFC 3986 scheme, lowercased
+var schemeRE = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*$`) // RFC 3986 scheme
 
 var genericOpts = opts{"secret": kBool, "default": kStr, "allowEmpty": kBool, "desc": kStr, "file": kBool}
 
@@ -306,10 +306,10 @@ func (r *Rule) set(name string, k optKind, a Arg) error {
 			if p == "" {
 				return fmt.Errorf("empty scheme")
 			}
-			parts[i] = strings.ToLower(p)
-			if !schemeRE.MatchString(parts[i]) {
+			if !schemeRE.MatchString(p) {
 				return fmt.Errorf("invalid scheme %q", p)
 			}
+			parts[i] = strings.ToLower(p)
 		}
 		r.Schemes = parts
 	}

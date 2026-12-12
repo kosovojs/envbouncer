@@ -77,6 +77,7 @@ func TestBuildErrors(t *testing.T) {
 		{"X: enum(a, ci =true)", `unexpected "ci =true"`},
 		{"X: url(schemes='https ')", "invalid scheme"},
 		{"X: url(schemes=https:)", "invalid scheme"},
+		{"X: url(schemes=\u212attp)", "invalid scheme"},
 		{"X: bool(strict=yes)", "strict"},
 		{"X: int(min=abc)", "min"},
 		{"X: int(min=007)", "min"},
