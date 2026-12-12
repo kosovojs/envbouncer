@@ -115,4 +115,9 @@ func TestParseExpansionBomb(t *testing.T) {
 	if _, _, err := Parse([]byte(in)); !errors.As(err, &pe) || pe.Msg != "expanded value too large" {
 		t.Errorf("total cap: err = %v", err)
 	}
+	// invalid keys must count against the total cap as well
+	in = "A=" + strings.Repeat("x", 1<<19) + "\n" + strings.Repeat("1=$A$A\n", 40)
+	if _, _, err := Parse([]byte(in)); !errors.As(err, &pe) || pe.Msg != "expanded value too large" {
+		t.Errorf("bad-key total cap: err = %v", err)
+	}
 }

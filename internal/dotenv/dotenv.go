@@ -237,13 +237,13 @@ func Parse(data []byte) ([]Entry, []Finding, error) {
 			}
 			after = le
 		}
+		total += len(val) // invalid-key lines count too: their values were expanded all the same
+		if len(val) > maxValue || total > maxTotal {
+			return fail(errTooLarge)
+		}
 		if key == "" || !isStart(key[0]) || nameRun(key, 0) != len(key) {
 			findings = append(findings, Finding{key, start, "bad-key"})
 		} else {
-			total += len(val)
-			if len(val) > maxValue || total > maxTotal {
-				return fail(errTooLarge)
-			}
 			entries = append(entries, Entry{key, val, start})
 			vars[key] = val
 		}
