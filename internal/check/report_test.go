@@ -82,6 +82,7 @@ func TestDescribe(t *testing.T) {
 		{"DB: url", false, "Server=db;User Id=app;Password=hunter2;", "missing scheme", "value hidden (no URL scheme): missing scheme"},
 		{"C: string(secret=false)", false, "/usr/bin/curl https://h/hook/TOKENLEAK", "m", "value hidden (no URL scheme): m"},
 		{"DB: postgres-url", false, "localhost", "missing scheme", "value hidden (no URL scheme): missing scheme"},
+		{"DB: postgres-url", false, "host=db user=a@b", "missing scheme", "value hidden (possible credentials): missing scheme"},
 		{"X: string(min=99)", false, "plain-text-value", "m", "value hidden (set secret=false to show): m"},
 		{"CREDS: json", false, `{"private_key":"hunter2`, "not valid JSON", "value hidden (set secret=false to show): not valid JSON"},
 		{"X: string(secret=false)", false, "plain-text-value", "m", `"plain-text-value" m`},
