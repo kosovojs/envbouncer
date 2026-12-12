@@ -142,7 +142,7 @@ NAME[?]: TYPE[(arg, arg, ...)]
 - Boolean options take only `true`/`false` (`secret=false`).
 - `schemes` splits on `|` (`schemes=http|https`). String options are never split, so `pattern='a|b'` is a regex alternation.
 - Types nest only where a type is expected: `list(of=port(min=1024), sep=';')`.
-- Schema errors (exit 2): unknown types or options, wrong option value types, duplicate vars (`TOKEN` and `TOKEN?`), duplicate options, `min` > `max`, `port(min=0)`. The message names the var and the offending token.
+- Schema errors (exit 2): unknown types or options, wrong option value types, duplicate vars (`TOKEN` and `TOKEN?`), duplicate options, `min` > `max`, `port(min=0)`, an invalid scheme name in `schemes`. The message names the var and the offending token.
 
 ### Schema file
 
@@ -185,9 +185,9 @@ An **unset** var is always missing. A var **set to `""`** also counts as missing
 | `int` | `-?(0\|[1-9][0-9]*)` that fits int64. No `+`, leading zeros, `_`, hex or exponent | `min`, `max` |
 | `number` | decimal float. No NaN, Inf, hex or `_` | `min`, `max` |
 | `bool` | `true/false/1/0/yes/no/on/off/t/f`, any case | `strict`: only lowercase `true`/`false` |
-| `enum(a, b, ...)` | exact match against one of the members (at least one, no duplicates) | `ci`: case-insensitive |
+| `enum(a, b, ...)` | exact match against one of the members (at least one, no duplicates) | `ci`: case-insensitive for ASCII letters |
 | `port` | an int in 1..65535 | `min`, `max` (narrow the range) |
-| `url` | parses, and has a scheme and a host | `schemes=a\|b`, `host=false` (allow no host, e.g. `file:`) |
+| `url` | parses, has a scheme and a host, and any port is 0..65535 | `schemes=a\|b`, `host=false` (allow no host, e.g. `file:`) |
 | `postgres-url` | `url(schemes=postgres\|postgresql)` | `db`: require a database name |
 | `mysql-url` | `url(schemes=mysql)` (URL form, not the Go driver DSN) | `db` |
 | `redis-url` | `url(schemes=redis\|rediss)` | |
