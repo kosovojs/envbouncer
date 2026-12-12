@@ -57,6 +57,7 @@ func TestDescribe(t *testing.T) {
 		{"DB: redis-url", false, "redis://:hunter2@cache", "m", `"redis://****@cache" m`},
 		{"DB: postgres-url", false, "postgres://app:hunter2@db:bad/app", "unparseable URL", "value hidden (unparseable URL)"},
 		{"DB: postgres-url", false, "//u:hunter2@h:bad/db", "unparseable URL", "value hidden (unparseable URL)"},
+		{"H: host", false, " //server/hook/TOKENLEAK", "m", "value hidden (no URL scheme): m"},
 		{"DSN: string(min=99, secret=false)", false, "postgres://u:hunter2@h/db", "m", `"postgres://****@h/…" m`},
 		{"DSN: string(min=99, secret=false)", false, "postgres://u:hunter2@h:bad/db", "m", "value hidden (unparseable URL): m"},
 		{"DB: postgres-url", false, "app:hunter2@db:5432/app", "m", "value hidden (possible credentials): m"},

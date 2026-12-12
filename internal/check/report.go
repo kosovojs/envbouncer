@@ -142,7 +142,7 @@ func unescapeOnce(s string) string {
 // redact returns the displayable form of value (URLs: scheme://[****@]host only), or why!="" if it cannot be shown safely.
 func redact(r *schema.Rule, value string) (shown, why string) {
 	shown = value
-	if urlTypes[r.Type] || strings.Contains(value, "://") || strings.HasPrefix(value, "//") {
+	if urlTypes[r.Type] || strings.Contains(value, "://") || strings.HasPrefix(strings.TrimLeft(value, " \t"), "//") {
 		u, err := url.Parse(value)
 		if err != nil {
 			return "", "unparseable URL"
