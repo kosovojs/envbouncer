@@ -1,7 +1,6 @@
 package schema
 
 import (
-	"encoding/json"
 	"net/url"
 	"strconv"
 	"strings"
@@ -48,7 +47,7 @@ func Guess(name, value string) (typ string, optional bool) {
 	if (&Rule{Type: "email"}).Validate(value) == "" {
 		return "email", false
 	}
-	if (value[0] == '{' || value[0] == '[') && json.Valid([]byte(value)) {
+	if (value[0] == '{' || value[0] == '[') && (&Rule{Type: "json"}).Validate(value) == "" {
 		return "json", false
 	}
 	return "string", false

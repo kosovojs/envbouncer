@@ -18,6 +18,7 @@ func TestGuess(t *testing.T) {
 		{"X", "https://x.io", "url", false}, {"X", "file:///tmp", "string", false},
 		{"X", "a@b.co", "email", false}, {"X", "Bob <a@b.co>", "string", false},
 		{"X", `{"a":1}`, "json", false}, {"X", "[1,2]", "json", false}, {"X", "{bad", "string", false},
+		{"X", "[\"\xff\"]", "string", false},
 		{"X", "a,b,c", "string", false}, {"X", "debug", "string", false},
 		{"X", "http://:80", "string", false}, {"X", "redis://:6379", "string", false},
 	}
