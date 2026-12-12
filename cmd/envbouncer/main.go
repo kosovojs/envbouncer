@@ -184,8 +184,9 @@ func validate(o options, jsonOut, stderr io.Writer) (check.Result, int) {
 		}
 	} else {
 		for _, kv := range os.Environ() {
-			k, v, _ := strings.Cut(kv, "=")
-			env[k] = v
+			if k, v, ok := strings.Cut(kv, "="); ok { // no "=": invisible to getenv in the app, so not a value
+				env[k] = v
+			}
 		}
 	}
 

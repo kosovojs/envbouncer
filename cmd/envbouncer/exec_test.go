@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -186,5 +187,12 @@ func TestExecEmptyAndDotNamesNotFound(t *testing.T) {
 		if code, out, errs := runBin(t, "", nil, "X?: int", "--", name); code != 127 || out != "" || !strings.Contains(errs, "not found") {
 			t.Errorf("%q: %d %q %q", name, code, out, errs)
 		}
+	}
+}
+
+func TestChildEnvDropsMalformed(t *testing.T) {
+	got := childEnv([]string{"A=1", "PORT", "ENVBOUNCER_SCHEMA=x", "B=2"}, map[string]string{"PORT": "80"}, nil)
+	if want := []string{"A=1", "B=2", "PORT=80"}; !slices.Equal(got, want) {
+		t.Errorf("got %q", got)
 	}
 }

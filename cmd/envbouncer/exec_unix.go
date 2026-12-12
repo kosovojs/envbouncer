@@ -52,13 +52,13 @@ func execMode(o options, stderr io.Writer) int {
 	return 126
 }
 
-// childEnv drops ENVBOUNCER_* and unset names, replaces set names in place, appends the rest sorted.
+// childEnv drops entries without "=", ENVBOUNCER_* and unset names, replaces set names in place, appends the rest sorted.
 func childEnv(environ []string, set map[string]string, unset []string) []string {
 	left := maps.Clone(set)
 	out := make([]string, 0, len(environ)+len(set))
 	for _, kv := range environ {
-		k, _, _ := strings.Cut(kv, "=")
-		if strings.HasPrefix(k, "ENVBOUNCER_") || slices.Contains(unset, k) {
+		k, _, ok := strings.Cut(kv, "=")
+		if !ok || strings.HasPrefix(k, "ENVBOUNCER_") || slices.Contains(unset, k) {
 			continue
 		}
 		if v, ok := left[k]; ok {
