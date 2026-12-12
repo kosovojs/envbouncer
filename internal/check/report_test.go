@@ -78,6 +78,9 @@ func TestDescribe(t *testing.T) {
 		{"X: string", false, "x:y", "m", `"x:y" m`},
 		{"P: list(of=port)", false, "80,99999", "element #2: out of range 1..65535", "element #2: out of range 1..65535"},
 		{"P: list(of=port)", true, "80,99999", "element #2: x", "value hidden (secret): element #2: x"},
+		{"DB: postgres-url", false, "host=db user=app password=hunter2", "missing scheme", "value hidden (possible credentials): missing scheme"},
+		{"DB: url", false, "Server=db;User Id=app;Password=hunter2;", "missing scheme", "value hidden (possible credentials): missing scheme"},
+		{"C: string(secret=false)", false, "/usr/bin/curl https://h/hook/TOKENLEAK", "m", "value hidden (possible credentials): m"},
 	}
 	for _, tt := range tests {
 		if got := Describe(rule(t, tt.rule), tt.secret, tt.value, tt.msg); got != tt.want {

@@ -135,10 +135,8 @@ func redact(r *schema.Rule, value string) (shown, why string) {
 			}
 			return shown, ""
 		}
-		// no scheme: not a URL we can structure; hide anything structured, else fall through to the DSN check below
-		if u.Host != "" || u.RawQuery != "" || u.Fragment != "" {
-			return "", "possible credentials"
-		}
+		// no scheme: nothing in the value is known to be safe (keyword DSNs, "cmd https://…/token", "//host/…")
+		return "", "possible credentials"
 	}
 	if credLike(value) { // DSN-style user:pw@host
 		return "", "possible credentials"
