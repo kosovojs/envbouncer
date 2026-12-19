@@ -9,7 +9,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/kosovojs/envbouncer/internal/check"
 	"github.com/kosovojs/envbouncer/internal/schema"
 )
 
@@ -32,8 +31,8 @@ func runInit(args []string, stdout, stderr io.Writer) int {
 	fs.BoolVar(&force, "force", false, "overwrite the -o file")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			fmt.Fprintln(stderr, "usage: envbouncer init (--from FILE | --from-env [--prefix P]) [-o FILE [--force]]")
-			fs.SetOutput(stderr)
+			fmt.Fprintln(stdout, "usage: "+initUsage)
+			fs.SetOutput(stdout)
 			fs.PrintDefaults()
 			return 0
 		}
@@ -54,7 +53,7 @@ func runInit(args []string, stdout, stderr io.Writer) int {
 	if fromEnv {
 		for _, e := range os.Environ() {
 			k, v, ok := strings.Cut(e, "=")
-			if !ok || !schema.ValidName(k) || strings.HasPrefix(k, "ENVBOUNCER_") {
+			if !ok || !schema.ValidName(k) {
 				continue
 			}
 			if prefix != "" && !strings.HasPrefix(k, prefix) ||
@@ -71,7 +70,7 @@ func runInit(args []string, stdout, stderr io.Writer) int {
 			return fail(err)
 		}
 		for _, f := range findings {
-			if f.Kind == check.KindBadKey {
+			if f.BadKey {
 				fmt.Fprintf(stderr, "envbouncer: warning: %s:%d: skipping invalid key\n", from, f.Line)
 			}
 		}
@@ -85,6 +84,10 @@ func runInit(args []string, stdout, stderr io.Writer) int {
 			idx[e.Key] = len(vars)
 			vars = append(vars, kv{e.Key, e.Value})
 		}
+	}
+
+	if len(vars) == 0 {
+		return fail(errors.New("init: no variables found"))
 	}
 
 	var b strings.Builder

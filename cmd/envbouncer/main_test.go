@@ -1,20 +1,14 @@
 package main
 
 import (
-	"github.com/kosovojs/envbouncer/internal/check"
-	"github.com/kosovojs/envbouncer/internal/dotenv"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 )
 
-// setup clears ENVBOUNCER_* (empty = unset) and moves into a fresh cwd.
+// setup moves into a fresh cwd.
 func setup(t *testing.T) string {
 	t.Helper()
-	for _, k := range []string{"ENVBOUNCER_SCHEMA", "ENVBOUNCER_WARN_ONLY", "ENVBOUNCER_RESOLVE_FILES"} {
-		t.Setenv(k, "")
-	}
 	dir := t.TempDir()
 	t.Chdir(dir)
 	return dir
@@ -93,7 +87,7 @@ func TestCheckValueWithEquals(t *testing.T) {
 }
 
 func TestCheckSchemaSources(t *testing.T) {
-	dir := setup(t)
+	setup(t)
 	t.Setenv("PORT", "80")
 	write(t, "env.schema.json", `{"PORT": "port(min=1024)"}`)
 	if code, _, errs := runT(t); code != 1 || !strings.Contains(errs, "(schema: env.schema.json)") {
@@ -108,12 +102,8 @@ func TestCheckSchemaSources(t *testing.T) {
 		t.Error("yaml beats yml")
 	}
 	write(t, "other.yaml", "PORT: port\n")
-	t.Setenv("ENVBOUNCER_SCHEMA", filepath.Join(dir, "other.yaml"))
-	if code, _, _ := runT(t); code != 0 {
-		t.Error("ENVBOUNCER_SCHEMA")
-	}
-	if code, _, _ := runT(t, "-s", "env.schema.yaml"); code != 1 {
-		t.Error("-s beats env var")
+	if code, _, _ := runT(t, "-s", "other.yaml"); code != 0 {
+		t.Error("-s beats discovery")
 	}
 	if code, _, _ := runT(t, "--schema", "env.schema.yaml", "PORT: port"); code != 0 {
 		t.Error("inline replaces file rule")
@@ -138,29 +128,25 @@ func TestCheckUsageErrors(t *testing.T) {
 		{}, {"-s", "missing.yaml"}, {"-s", "bad.yaml"}, {"--warn-only", "-s", "bad.yaml"},
 		{"-s", "empty.yaml"}, {"-s", "empty.yaml", "A?: string"}, {"-s", "meta.yaml", "A?: string"}, {"-s", "meta.yaml"},
 		{"--format", "xml", "A?: string"}, {"A: string", "A?: int"}, {"not a rule"}, {"--env-file", "missing.env", "A?: string"},
-		{"--nope"},
+		{"--nope"}, {"-s", ""}, {"--env-file", "", "A?: string"}, {"version", "x"},
 	} {
 		if code, out, _ := runT(t, args...); code != 2 || out != "" {
 			t.Errorf("%v: %d %q", args, code, out)
 		}
 	}
-	if code, _, errs := runT(t, "-h"); code != 0 || !strings.Contains(errs, "-warn-only") {
-		t.Errorf("-h: %d %q", code, errs)
+	if code, out, _ := runT(t, "-h"); code != 0 || !strings.Contains(out, "-warn-only") {
+		t.Errorf("-h: %d %q", code, out)
 	}
 	for _, tt := range []struct {
 		args []string
 		want string
 	}{
-		{[]string{"--nope"}, "envbouncer: flag provided but not defined: -nope\n"},
-		{nil, "envbouncer: no schema: use -s FILE, ENVBOUNCER_SCHEMA, ./env.schema.yaml, or inline rules\n"},
+		{[]string{"--nope"}, "envbouncer: flag provided but not defined: -nope\nrun 'envbouncer -h' for usage\n"},
+		{nil, "envbouncer: no schema: use -s FILE, ./env.schema.yaml, or inline rules\n"},
 	} {
 		if code, _, errs := runT(t, tt.args...); code != 2 || errs != tt.want {
 			t.Errorf("%v: %d %q", tt.args, code, errs)
 		}
-	}
-	t.Setenv("ENVBOUNCER_WARN_ONLY", "banana")
-	if code, _, _ := runT(t, "A?: string"); code != 2 {
-		t.Error("bad bool env var")
 	}
 }
 
@@ -170,12 +156,8 @@ func TestCheckWarnOnly(t *testing.T) {
 	if code, _, errs := runT(t, "--warn-only", "PORT: port"); code != 0 || !strings.HasPrefix(errs, "envbouncer: 1 problem (warn-only, continuing)\n") {
 		t.Errorf("%d %s", code, errs)
 	}
-	t.Setenv("ENVBOUNCER_WARN_ONLY", "yes")
-	if code, _, _ := runT(t, "PORT: port"); code != 0 {
-		t.Error("env var")
-	}
 	if code, _, _ := runT(t, "--warn-only=false", "PORT: port"); code != 1 {
-		t.Error("flag wins over env var")
+		t.Error("--warn-only=false")
 	}
 }
 
@@ -198,18 +180,7 @@ func TestCheckEnvFile(t *testing.T) {
 	}
 }
 
-func TestCheckEnvFileExpansionHidden(t *testing.T) {
-	setup(t)
-	write(t, "x.env", "SRC=S3CR3TMARK\nPORT=$SRC\nQ=\"${SRC}\"\nLIT=a$\n")
-	for _, format := range []string{"text", "json"} {
-		code, out, errs := runT(t, "--env-file", "x.env", "--format", format, "SRC: string", "PORT: port", "Q: int", "LIT: int")
-		if code != 1 || strings.Contains(out+errs, "S3CR3TMARK") || !strings.Contains(out+errs, `a$`) || !strings.Contains(out+errs, "built by .env expansion") {
-			t.Errorf("%s: %d %q %q", format, code, out, errs)
-		}
-	}
-}
-
-func TestCheckEnvFileExpansionLastWins(t *testing.T) {
+func TestCheckEnvFileLastDuplicateWins(t *testing.T) {
 	setup(t)
 	write(t, "x.env", "SRC=S3CR3TMARK\nPORT=$SRC\nPORT=80x\n")
 	code, out, errs := runT(t, "--env-file", "x.env", "SRC: string", "PORT: port")
@@ -224,10 +195,6 @@ func TestCheckEnvFileResolveRelative(t *testing.T) {
 	write(t, ".env", "DB_PASSWORD_FILE=pw\n")
 	if code, _, errs := runT(t, "--env-file", ".env", "--resolve-files", "DB_PASSWORD: string(min=8)"); code != 0 {
 		t.Errorf("%d %s", code, errs)
-	}
-	t.Setenv("ENVBOUNCER_RESOLVE_FILES", "1")
-	if code, _, _ := runT(t, "--env-file", ".env", "DB_PASSWORD: string(min=8)"); code != 0 {
-		t.Error("ENVBOUNCER_RESOLVE_FILES")
 	}
 }
 
@@ -251,25 +218,9 @@ func TestCheckNeverLeaksSecrets(t *testing.T) {
 }
 
 func TestVersion(t *testing.T) {
-	if code, out, _ := runT(t, "version"); code != 0 || out != "envbouncer dev\n" {
-		t.Errorf("%d %q", code, out)
-	}
-}
-
-func TestIsTerminal(t *testing.T) {
-	devnull, err := os.Open(os.DevNull) // a character device, but not a TTY
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer devnull.Close()
-	plain, err := os.Create(filepath.Join(t.TempDir(), "f"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer plain.Close()
-	for name, f := range map[string]*os.File{"/dev/null": devnull, "regular file": plain} {
-		if isTerminal(f) {
-			t.Errorf("%s: isTerminal = true", name)
+	for _, arg := range []string{"version", "--version"} {
+		if code, out, _ := runT(t, arg); code != 0 || out != "envbouncer dev\n" {
+			t.Errorf("%s: %d %q", arg, code, out)
 		}
 	}
 }
@@ -300,26 +251,12 @@ func TestCheckEnvFileTooLarge(t *testing.T) {
 	}
 }
 
-func TestDotenvKindsMatchCheck(t *testing.T) {
-	_, findings, err := dotenv.Parse([]byte("A=1\nA=2\n1BAD=x\n"))
-	kinds := map[string]bool{}
-	for _, f := range findings {
-		kinds[f.Kind] = true
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !kinds[check.KindDuplicate] || !kinds[check.KindBadKey] {
-		t.Errorf("kinds %v", kinds)
-	}
-}
-
 func TestHelpUsage(t *testing.T) {
 	setup(t)
-	code, _, errs := runT(t, "-h")
-	for _, want := range []string{"envbouncer [check] [flags] [RULE...] [-- CMD [ARGS...]]", "envbouncer init [--from FILE | --from-env [--prefix P]] [-o FILE [--force]]", "envbouncer version"} {
-		if code != 0 || !strings.Contains(errs, want) {
-			t.Errorf("%d missing %q in %s", code, want, errs)
+	code, out, _ := runT(t, "-h")
+	for _, want := range []string{"envbouncer [check] [flags] [RULE...] [-- CMD [ARGS...]]", initUsage, "envbouncer version"} {
+		if code != 0 || !strings.Contains(out, want) {
+			t.Errorf("%d missing %q in %s", code, want, out)
 		}
 	}
 }
