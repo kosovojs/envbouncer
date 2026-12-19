@@ -82,17 +82,16 @@ chmod 755 "$TMP/schema" "$TMP/secrets"
 printf 'PORT: port(min=1024)\nLOG_LEVEL?: enum(debug, info)\n' >"$TMP/schema/env.schema.yaml"
 printf 'sekrit-value\n' >"$TMP/secrets/api_key"
 chmod 644 "$TMP/schema/env.schema.yaml" "$TMP/secrets/api_key"
-check "schema via ENVBOUNCER_SCHEMA ok" 0 "ok" -v "$TMP/schema:/s:ro" -e ENVBOUNCER_SCHEMA=/s/env.schema.yaml -e PORT=8080 "$IMAGE"
-check "schema via ENVBOUNCER_SCHEMA invalid" 1 "PORT" -v "$TMP/schema:/s:ro" -e ENVBOUNCER_SCHEMA=/s/env.schema.yaml -e PORT=80 "$IMAGE"
+check "schema via -s ok" 0 "ok" -v "$TMP/schema:/s:ro" -e PORT=8080 "$IMAGE" -s /s/env.schema.yaml
+check "schema via -s invalid" 1 "PORT" -v "$TMP/schema:/s:ro" -e PORT=80 "$IMAGE" -s /s/env.schema.yaml
 check "schema via -s" 1 "LOG_LEVEL" -v "$TMP/schema:/s:ro" -e PORT=8080 -e LOG_LEVEL=trace "$IMAGE" -s /s/env.schema.yaml
-check "schema missing file" 2 "" -e ENVBOUNCER_SCHEMA=/nope.yaml "$IMAGE"
+check "schema missing file" 2 "" "$IMAGE" -s /nope.yaml
 
 # *_FILE resolution
 check "resolve-files ok" 0 "ok" -v "$TMP/secrets:/run/secrets:ro" -e API_KEY_FILE=/run/secrets/api_key "$IMAGE" --resolve-files 'API_KEY: string(min=8)'
 check "resolve-files invalid, content hidden" 1 "API_KEY" -v "$TMP/secrets:/run/secrets:ro" -e API_KEY_FILE=/run/secrets/api_key "$IMAGE" --resolve-files 'API_KEY: int'
 refute "file content not leaked" sekrit-value
 check "resolve-files off by default" 1 "not set" -v "$TMP/secrets:/run/secrets:ro" -e API_KEY_FILE=/run/secrets/api_key "$IMAGE" 'API_KEY: string'
-check "resolve-files via env var" 0 "ok" -v "$TMP/secrets:/run/secrets:ro" -e API_KEY_FILE=/run/secrets/api_key -e ENVBOUNCER_RESOLVE_FILES=1 "$IMAGE" 'API_KEY: string'
 check "resolve-files unreadable" 1 "cannot read the file named by API_KEY_FILE" -e API_KEY_FILE=/run/secrets/nope "$IMAGE" --resolve-files 'API_KEY: string'
 refute "unreadable path not printed" /run/secrets/nope
 
@@ -111,9 +110,6 @@ ENTRYPOINT ["$BIN"]
 EOF
 check "copy: version" 0 "envbouncer " "$COPY_TAG" version
 check "copy: exec child runs" 0 "child-ran" -e PORT=8080 "$COPY_TAG" 'PORT: port' -- sh -c 'echo child-ran'
-check "copy: ENVBOUNCER_* stripped from child" 0 "none" \
-  -e PORT=8080 -e ENVBOUNCER_RESOLVE_FILES=1 -e ENVBOUNCER_WARN_ONLY=0 "$COPY_TAG" 'PORT: port' -- sh -c 'env | grep ENVBOUNCER || echo none'
-refute "no ENVBOUNCER in child env" ENVBOUNCER
 check "copy: child exit code propagates" 7 "" -e PORT=8080 "$COPY_TAG" 'PORT: port' -- sh -c 'exit 7'
 check "copy: failing validation skips child" 1 "PORT" -e PORT=80 "$COPY_TAG" 'PORT: port(min=1024)' -- sh -c 'echo child-ran'
 refute "copy: child not run" child-ran
