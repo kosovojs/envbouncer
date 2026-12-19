@@ -44,10 +44,6 @@
         "startsWith": { "type": "string" },
         "endsWith": { "type": "string" },
         "sep": { "type": "string", "description": "list: separator, default ','" },
-        "default": {
-          "type": ["string", "number", "boolean"],
-          "description": "documentation only, makes the var optional; never injected"
-        },
         "min": { "type": ["number", "string"], "description": "number/int/port value, string length, list count, or duration" },
         "max": { "type": ["number", "string"], "description": "number/int/port value, string length, list count, or duration" },
         "version": { "type": "integer", "description": "ip: 4 or 6; uuid: 1..8" },

@@ -14,10 +14,9 @@ import (
 // Rule is a validated, fully interpreted rule for one variable.
 type Rule struct {
 	Name       string
-	Type       string  // as written: "port", "postgres-url", …
-	Optional   bool    // '?', required: false, or default set
-	Default    *string // never injected or validated; shown in invalid-value messages of non-secret vars (Task 6)
-	Secret     *bool   // nil = detect by name (Task 5)
+	Type       string // as written: "port", "postgres-url", …
+	Optional   bool   // '?'
+	Secret     *bool  // nil = detect by name
 	AllowEmpty bool
 	Desc       string
 	NoFile     bool     // file=false
@@ -62,7 +61,7 @@ type opts = map[string]optKind
 
 var schemeRE = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*$`) // RFC 3986 scheme
 
-var genericOpts = opts{"secret": kBool, "default": kStr, "allowEmpty": kBool, "desc": kStr, "file": kBool}
+var genericOpts = opts{"secret": kBool, "allowEmpty": kBool, "desc": kStr, "file": kBool}
 
 // bareFlags may be written without "=true".
 var bareFlags = map[string]bool{"secret": true, "strict": true, "ci": true, "exists": true, "db": true, "allowEmpty": true}
@@ -197,7 +196,7 @@ func (r *Rule) set(name string, k optKind, a Arg) error {
 		if err != nil {
 			return errors.New(strings.TrimPrefix(err.Error(), r.Name+": "))
 		}
-		if of.Default != nil || of.AllowEmpty || of.Desc != "" || of.NoFile {
+		if of.AllowEmpty || of.Desc != "" || of.NoFile {
 			return errors.New("default, allowEmpty, desc and file have no effect inside of=; set them on the list")
 		}
 		return nil
@@ -275,8 +274,6 @@ func (r *Rule) set(name string, k optKind, a Arg) error {
 		}
 	case kStr:
 		switch name {
-		case "default":
-			r.Default, r.Optional = &v, true
 		case "desc":
 			r.Desc = v
 		case "startsWith":

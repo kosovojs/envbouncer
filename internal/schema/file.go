@@ -117,16 +117,9 @@ func (l *loader) rule(v *yaml.Node, optional bool) (*Rule, error) {
 		if e, req, err = l.object(v, true); err != nil {
 			return nil, err
 		}
-		hasDefault := false
-		for _, a := range e.Args {
-			hasDefault = hasDefault || a.Key == "default"
-		}
 		if req != nil && *req {
 			if optional {
 				return nil, l.errf(v, "required: true conflicts with ?")
-			}
-			if hasDefault {
-				return nil, l.errf(v, "required: true conflicts with default")
 			}
 		}
 		if req != nil && !*req {
