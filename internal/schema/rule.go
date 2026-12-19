@@ -111,7 +111,7 @@ func Build(name string, optional bool, e Expr) (*Rule, error) {
 	seen := map[string]bool{}
 	for _, a := range e.Args {
 		key := a.Key
-		if key == "" && !a.Quoted && a.Sub == nil && bareFlags[a.Value] {
+		if e.Type != "enum" && key == "" && !a.Quoted && a.Sub == nil && bareFlags[a.Value] {
 			_, own := ts.opts[a.Value]
 			if _, gen := genericOpts[a.Value]; own || gen {
 				key = a.Value
