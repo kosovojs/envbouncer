@@ -153,23 +153,6 @@ func Build(name string, optional bool, e Expr) (*Rule, error) {
 			return nil, errf("option %q: %v", key, err)
 		}
 	}
-	if r.Kind != "" {
-		for _, a := range e.Args {
-			if a.Key == "exists" && a.Value == "false" {
-				return nil, errf("kind implies exists; exists=false not allowed")
-			}
-		}
-	}
-	if r.CI {
-		seenCI := map[string]bool{}
-		for _, v := range r.Values {
-			f := foldASCII(v)
-			if seenCI[f] {
-				return nil, errf("duplicate enum member %q (ci)", v)
-			}
-			seenCI[f] = true
-		}
-	}
 	if e.Type == "enum" && len(r.Values) == 0 {
 		return nil, errf("enum needs at least one member")
 	}
@@ -195,9 +178,6 @@ func (r *Rule) set(name string, k optKind, a Arg) error {
 		r.Of = of
 		if err != nil {
 			return errors.New(strings.TrimPrefix(err.Error(), r.Name+": "))
-		}
-		if of.AllowEmpty || of.Desc != "" || of.NoFile {
-			return errors.New("default, allowEmpty, desc and file have no effect inside of=; set them on the list")
 		}
 		return nil
 	}

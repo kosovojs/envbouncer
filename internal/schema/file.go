@@ -5,13 +5,10 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"regexp"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
 )
-
-var yamlLine = regexp.MustCompile(`line (\d+)`)
 
 // LoadFile reads a YAML schema file; rules keep file order.
 func LoadFile(path string) ([]*Rule, error) {
@@ -34,13 +31,7 @@ func LoadFile(path string) ([]*Rule, error) {
 		return nil, nil
 	}
 	if err != nil {
-		if m := yamlLine.FindStringSubmatch(err.Error()); m != nil {
-			return nil, fmt.Errorf("%s:%s: %v", path, m[1], err)
-		}
 		return nil, fmt.Errorf("%s: %v", path, err)
-	}
-	if err := noAnchors(path, &doc); err != nil {
-		return nil, err
 	}
 	root := doc.Content[0]
 	if root.Kind == yaml.ScalarNode && root.Tag == "!!null" {
@@ -55,11 +46,6 @@ func LoadFile(path string) ([]*Rule, error) {
 	for i := 0; i < len(root.Content); i += 2 {
 		k, v := root.Content[i], root.Content[i+1]
 		if strings.HasPrefix(k.Value, "$") {
-			// $ values are opaque; only duplicates are checked
-			if seen[k.Value] {
-				return nil, fmt.Errorf("%s:%d: duplicate key %q", path, k.Line, k.Value)
-			}
-			seen[k.Value] = true
 			continue
 		}
 		l.name = k.Value
@@ -79,18 +65,6 @@ func LoadFile(path string) ([]*Rule, error) {
 		rules = append(rules, r)
 	}
 	return rules, nil
-}
-
-func noAnchors(path string, n *yaml.Node) error {
-	if n.Anchor != "" || n.Kind == yaml.AliasNode {
-		return fmt.Errorf("%s:%d: YAML anchors and aliases are not supported", path, n.Line)
-	}
-	for _, c := range n.Content {
-		if err := noAnchors(path, c); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 type loader struct{ path, name string }
@@ -130,7 +104,6 @@ func (l *loader) rule(v *yaml.Node, optional bool) (*Rule, error) {
 func (l *loader) object(m *yaml.Node) (e Expr, err error) {
 	seen := map[string]bool{}
 	hasType := false
-	var valuesNode *yaml.Node
 	for i := 0; i < len(m.Content); i += 2 {
 		k, v := m.Content[i], m.Content[i+1]
 		if k.Kind != yaml.ScalarNode {
@@ -158,7 +131,6 @@ func (l *loader) object(m *yaml.Node) (e Expr, err error) {
 			if v.Kind != yaml.SequenceNode {
 				return e, l.errf(v, `"values" must be a list`)
 			}
-			valuesNode = k
 			for _, c := range v.Content {
 				if c.Kind != yaml.ScalarNode || c.Tag == "!!null" {
 					return e, l.errf(c, `"values" members must be strings`)
@@ -188,9 +160,6 @@ func (l *loader) object(m *yaml.Node) (e Expr, err error) {
 	}
 	if !hasType {
 		return e, l.errf(m, `missing "type"`)
-	}
-	if _, known := types[e.Type]; known && valuesNode != nil && e.Type != "enum" { // not caught by Build when the list is empty; unknown types are left to Build
-		return e, l.errf(valuesNode, "unknown option \"values\" for type %s", e.Type)
 	}
 	return e, nil
 }
