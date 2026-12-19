@@ -76,7 +76,7 @@ check "json ok" 0 '"ok":true' -e PORT=8080 "$IMAGE" --format json 'PORT: port'
 check "quiet ok" 0 "" -e PORT=8080 "$IMAGE" -q 'PORT: port'
 [ -z "$OUT" ] && echo "PASS quiet is silent" || fail "quiet is silent" "$OUT"
 
-# schema file via ENVBOUNCER_SCHEMA and -s
+# schema file via -s
 mkdir "$TMP/schema" "$TMP/secrets"
 chmod 755 "$TMP/schema" "$TMP/secrets"
 printf 'PORT: port(min=1024)\nLOG_LEVEL?: enum(debug, info)\n' >"$TMP/schema/env.schema.yaml"
