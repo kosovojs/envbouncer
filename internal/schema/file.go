@@ -112,18 +112,9 @@ func (l *loader) rule(v *yaml.Node, optional bool) (*Rule, error) {
 			return nil, l.errf(v, "%v", err)
 		}
 	case yaml.MappingNode:
-		var req *bool
 		var err error
-		if e, req, err = l.object(v, true); err != nil {
+		if e, err = l.object(v); err != nil {
 			return nil, err
-		}
-		if req != nil && *req {
-			if optional {
-				return nil, l.errf(v, "required: true conflicts with ?")
-			}
-		}
-		if req != nil && !*req {
-			optional = true
 		}
 	default:
 		return nil, l.errf(v, "rule must be a string or object")
@@ -135,47 +126,42 @@ func (l *loader) rule(v *yaml.Node, optional bool) (*Rule, error) {
 	return r, nil
 }
 
-// object converts the object form to an Expr; required is only recognised when top.
-func (l *loader) object(m *yaml.Node, top bool) (e Expr, req *bool, err error) {
+// object converts the object form to an Expr.
+func (l *loader) object(m *yaml.Node) (e Expr, err error) {
 	seen := map[string]bool{}
 	hasType := false
 	var valuesNode *yaml.Node
 	for i := 0; i < len(m.Content); i += 2 {
 		k, v := m.Content[i], m.Content[i+1]
 		if k.Kind != yaml.ScalarNode {
-			return e, nil, l.errf(k, "option names must be strings")
+			return e, l.errf(k, "option names must be strings")
 		}
 		key := k.Value
 		if key == "" {
-			return e, nil, l.errf(k, "option names must be non-empty")
+			return e, l.errf(k, "option names must be non-empty")
 		}
 		if seen[key] {
-			return e, nil, l.errf(k, "duplicate key %q", key)
+			return e, l.errf(k, "duplicate key %q", key)
 		}
 		seen[key] = true
 		if v.Kind == yaml.ScalarNode && v.Tag == "!!null" {
-			return e, nil, l.errf(v, "option %q must not be null", key)
+			return e, l.errf(v, "option %q must not be null", key)
 		}
 		scalar := v.Kind == yaml.ScalarNode
 		switch {
 		case key == "type":
 			if !scalar {
-				return e, nil, l.errf(v, `"type" must be a string`)
+				return e, l.errf(v, `"type" must be a string`)
 			}
 			e.Type, hasType = v.Value, true
-		case key == "required" && top:
-			if !scalar || v.Value != "true" && v.Value != "false" {
-				return e, nil, l.errf(v, "required must be true or false")
-			}
-			req = new(v.Value == "true")
 		case key == "values":
 			if v.Kind != yaml.SequenceNode {
-				return e, nil, l.errf(v, `"values" must be a list`)
+				return e, l.errf(v, `"values" must be a list`)
 			}
 			valuesNode = k
 			for _, c := range v.Content {
 				if c.Kind != yaml.ScalarNode || c.Tag == "!!null" {
-					return e, nil, l.errf(c, `"values" members must be strings`)
+					return e, l.errf(c, `"values" members must be strings`)
 				}
 				e.Args = append(e.Args, Arg{Value: c.Value, Quoted: true})
 			}
@@ -183,30 +169,30 @@ func (l *loader) object(m *yaml.Node, top bool) (e Expr, req *bool, err error) {
 			var ss []string
 			for _, c := range v.Content {
 				if c.Kind != yaml.ScalarNode || c.Tag == "!!null" {
-					return e, nil, l.errf(c, `"schemes" members must be strings`)
+					return e, l.errf(c, `"schemes" members must be strings`)
 				}
 				ss = append(ss, c.Value)
 			}
 			e.Args = append(e.Args, Arg{Key: key, Value: strings.Join(ss, "|"), Quoted: true})
 		case key == "of" && v.Kind == yaml.MappingNode:
-			sub, _, err := l.object(v, false)
+			sub, err := l.object(v)
 			if err != nil {
-				return e, nil, err
+				return e, err
 			}
 			e.Args = append(e.Args, Arg{Key: key, Sub: &sub})
 		case scalar:
 			e.Args = append(e.Args, Arg{Key: key, Value: v.Value, Quoted: true})
 		default:
-			return e, nil, l.errf(v, "option %q must be a scalar", key)
+			return e, l.errf(v, "option %q must be a scalar", key)
 		}
 	}
 	if !hasType {
-		return e, nil, l.errf(m, `missing "type"`)
+		return e, l.errf(m, `missing "type"`)
 	}
 	if _, known := types[e.Type]; known && valuesNode != nil && e.Type != "enum" { // not caught by Build when the list is empty; unknown types are left to Build
-		return e, nil, l.errf(valuesNode, "unknown option \"values\" for type %s", e.Type)
+		return e, l.errf(valuesNode, "unknown option \"values\" for type %s", e.Type)
 	}
-	return e, req, nil
+	return e, nil
 }
 
 // Inline builds rules from "NAME[?]: type" arguments.

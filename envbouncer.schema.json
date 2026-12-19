@@ -30,7 +30,6 @@
             "email", "host", "ip", "duration", "uuid", "json", "list", "path"
           ]
         },
-        "required": { "type": "boolean", "description": "false is the same as the '?' suffix" },
         "secret": { "type": "boolean", "description": "force secret on/off (overrides name detection)" },
         "allowEmpty": { "type": "boolean", "description": "the empty string is a valid value" },
         "file": { "type": "boolean", "description": "false: never resolve NAME_FILE for this var" },
@@ -62,7 +61,7 @@
         "of": {
           "oneOf": [
             { "type": "string" },
-            { "allOf": [ { "$ref": "#/$defs/rule" }, { "not": { "required": ["required"] } } ] }
+            { "$ref": "#/$defs/rule" }
           ],
           "description": "list: element type"
         }
