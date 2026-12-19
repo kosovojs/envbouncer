@@ -84,7 +84,7 @@ printf 'sekrit-value\n' >"$TMP/secrets/api_key"
 chmod 644 "$TMP/schema/env.schema.yaml" "$TMP/secrets/api_key"
 check "schema via -s ok" 0 "ok" -v "$TMP/schema:/s:ro" -e PORT=8080 "$IMAGE" -s /s/env.schema.yaml
 check "schema via -s invalid" 1 "PORT" -v "$TMP/schema:/s:ro" -e PORT=80 "$IMAGE" -s /s/env.schema.yaml
-check "schema via -s" 1 "LOG_LEVEL" -v "$TMP/schema:/s:ro" -e PORT=8080 -e LOG_LEVEL=trace "$IMAGE" -s /s/env.schema.yaml
+check "schema via -s enum" 1 "LOG_LEVEL" -v "$TMP/schema:/s:ro" -e PORT=8080 -e LOG_LEVEL=trace "$IMAGE" -s /s/env.schema.yaml
 check "schema missing file" 2 "" "$IMAGE" -s /nope.yaml
 
 # *_FILE resolution

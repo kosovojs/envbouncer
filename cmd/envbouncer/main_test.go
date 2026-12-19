@@ -135,14 +135,14 @@ func TestCheckUsageErrors(t *testing.T) {
 		}
 	}
 	if code, out, _ := runT(t, "-h"); code != 0 || !strings.Contains(out, "-warn-only") {
-		t.Errorf("-h: %d %q", code, errs)
+		t.Errorf("-h: %d %q", code, out)
 	}
 	for _, tt := range []struct {
 		args []string
 		want string
 	}{
 		{[]string{"--nope"}, "envbouncer: flag provided but not defined: -nope\nrun 'envbouncer -h' for usage\n"},
-		{nil, "envbouncer: no schema: use -s FILE, ./env.schema.yaml, or inline rules\nrun 'envbouncer -h' for usage\n"},
+		{nil, "envbouncer: no schema: use -s FILE, ./env.schema.yaml, or inline rules\n"},
 	} {
 		if code, _, errs := runT(t, tt.args...); code != 2 || errs != tt.want {
 			t.Errorf("%v: %d %q", tt.args, code, errs)
@@ -180,7 +180,7 @@ func TestCheckEnvFile(t *testing.T) {
 	}
 }
 
-func TestCheckEnvFileExpansionLastWins(t *testing.T) {
+func TestCheckEnvFileLastDuplicateWins(t *testing.T) {
 	setup(t)
 	write(t, "x.env", "SRC=S3CR3TMARK\nPORT=$SRC\nPORT=80x\n")
 	code, out, errs := runT(t, "--env-file", "x.env", "SRC: string", "PORT: port")
