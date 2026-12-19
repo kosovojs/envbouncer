@@ -89,6 +89,7 @@ func TestValidatePath(t *testing.T) {
 		{"X: path(kind=file)", dir, "not a file"},
 		{"X: path(kind=dir)", file, "not a directory"},
 		{"X: path(kind=file)", file, ""},
+		{"X: path(kind=file, exists=false)", dir, "not a file"},
 	}
 	for _, tt := range tests {
 		if got := mustRule(t, tt.rule).Validate(tt.v); got != tt.want {

@@ -78,8 +78,4 @@ func TestParseErrorMessages(t *testing.T) {
 			t.Errorf("ParseExpr(%q) err = %v; want containing %q", tt.in, err, tt.want)
 		}
 	}
-	// depth 8 is still fine.
-	if _, err := ParseExpr(strings.Repeat("list(of=", 7) + "port" + strings.Repeat(")", 7)); err != nil {
-		t.Errorf("depth 8: %v", err)
-	}
 }

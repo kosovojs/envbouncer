@@ -102,7 +102,7 @@ func TestLoadFileErrors(t *testing.T) {
 		{"- PORT\n", "mapping"},
 		{"X: port(\n", "X"},
 		{"---\nA: port\n---\nB: int\n", "multiple YAML documents not allowed"},
-		{"A: [1\n", "line"},
+		{"A: [1\n", "did not find expected"},
 		{"A:\n  type: string\n  desc: ~\n", "must not be null"},
 		{"A:\n  type: enum\n  values: [a, ~]\n", "members must be strings"},
 		{"A:\n  type: url\n  schemes: [http, ~]\n", "members must be strings"},

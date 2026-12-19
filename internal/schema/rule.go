@@ -63,7 +63,7 @@ var schemeRE = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*$`) // RFC 3986 schem
 
 var genericOpts = opts{"secret": kBool, "allowEmpty": kBool, "desc": kStr, "file": kBool}
 
-// bareFlags may be written without "=true".
+// bareFlags may be written without "=true" (not inside enum).
 var bareFlags = map[string]bool{"secret": true, "strict": true, "ci": true, "exists": true, "db": true, "allowEmpty": true}
 
 func withSchemes(s ...string) func(*Rule) { return func(r *Rule) { r.Schemes = slices.Clone(s) } }
