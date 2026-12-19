@@ -20,6 +20,10 @@ func runInit(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "envbouncer: %v\n", err)
 		return 2
 	}
+	usageErr := func(err error) int {
+		fmt.Fprintf(stderr, "envbouncer: %v\nrun 'envbouncer init -h' for usage\n", err)
+		return 2
+	}
 	var from, prefix, out string
 	var fromEnv, force bool
 	fs := flag.NewFlagSet("envbouncer init", flag.ContinueOnError)
@@ -36,15 +40,15 @@ func runInit(args []string, stdout, stderr io.Writer) int {
 			fs.PrintDefaults()
 			return 0
 		}
-		return fail(err)
+		return usageErr(err)
 	}
 	switch {
 	case fs.NArg() > 0:
-		return fail(fmt.Errorf("unexpected argument %q", fs.Arg(0)))
+		return usageErr(fmt.Errorf("unexpected argument %q", fs.Arg(0)))
 	case (from == "") == !fromEnv:
-		return fail(errors.New("init: use exactly one of --from FILE or --from-env"))
+		return usageErr(errors.New("init: use exactly one of --from FILE or --from-env"))
 	case prefix != "" && !fromEnv:
-		return fail(errors.New("--prefix requires --from-env"))
+		return usageErr(errors.New("--prefix requires --from-env"))
 	}
 
 	type kv struct{ k, v string }

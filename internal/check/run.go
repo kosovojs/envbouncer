@@ -27,7 +27,7 @@ const maxEnvString = 128 << 10
 // readFile reads the file named by x_FILE, strips one trailing newline. The error message is built
 // without OS error text and without the path: X_FILE sometimes holds the secret itself by mistake.
 func readFile(x, path string) (content, errMsg string) {
-	// ponytail: a FIFO/tty path with no writer blocks here; docker stop still works via the SIGTERM handler. Add O_NONBLOCK + regular-file check if it bites (breaks <(cmd)).
+	// ponytail: a FIFO/tty path with no writer blocks here; SIGTERM still ends the process. Add O_NONBLOCK + regular-file check if it bites (breaks <(cmd)).
 	limit := maxEnvString - len(x) - 2 // "x=" + content + NUL
 	f, err := os.Open(path)
 	if err != nil {
@@ -112,7 +112,7 @@ func Run(rules []*schema.Rule, env map[string]string, opt Options) Result {
 					out = m
 				}
 			}
-			if out != env[x] || fromFile {
+			if out != env[x] {
 				res.Set[x] = out
 			}
 		}

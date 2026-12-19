@@ -19,7 +19,7 @@ const initUsage = "envbouncer init (--from FILE | --from-env [--prefix P]) [-o F
 const usage = `usage:
   envbouncer [check] [flags] [RULE...] [-- CMD [ARGS...]]
   ` + initUsage + `
-  envbouncer version
+  envbouncer version   (or --version)
 `
 
 var version = "dev" // set with -ldflags "-X main.version=…"
@@ -109,11 +109,14 @@ func parseCheck(args []string, stdout io.Writer) (options, error) {
 	var empty string
 	fs.Visit(func(f *flag.Flag) {
 		if (f.Name == "s" || f.Name == "schema" || f.Name == "env-file") && f.Value.String() == "" {
-			empty = f.Name
+			empty = "-" + f.Name
+			if len(f.Name) > 1 {
+				empty = "-" + empty
+			}
 		}
 	})
 	if empty != "" {
-		return o, fmt.Errorf("-%s: empty file name", empty)
+		return o, fmt.Errorf("%s: empty file name", empty)
 	}
 	if o.format != "text" && o.format != "json" {
 		return o, fmt.Errorf("--format: must be text or json, got %q", o.format)

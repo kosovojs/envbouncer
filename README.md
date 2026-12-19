@@ -283,7 +283,7 @@ On success it prints `envbouncer: ok (12 vars checked)`, or nothing with `-q`. W
 {"ok":false,"warnOnly":false,"checked":5,"problems":[{"var":"API_KEY","type":"string","kind":"invalid","message":"value hidden: shorter than 32 characters — Stripe secret key"},{"var":"DATABASE_URL","type":"postgres-url","kind":"invalid","message":"value hidden: missing database name"},{"var":"PORT","type":"port","kind":"invalid","message":"\"80800\" out of range 1024..65535"}]}
 ```
 
-`kind` is one of `missing`, `invalid`, `duplicate`, `bad-key`, `file-conflict`, `file-unreadable`. CLI errors (exit 2) are plain text on stderr: `envbouncer: <message>`, plus `run 'envbouncer -h' for usage` for usage errors.
+`kind` is one of `missing`, `invalid`, `duplicate`, `bad-key`, `file-conflict`, `file-unreadable`. CLI errors (exit 2) are plain text on stderr: `envbouncer: <message>`, plus `run 'envbouncer -h' for usage` (`envbouncer init -h` for init) for usage errors.
 
 ## `envbouncer init`
 
@@ -308,7 +308,7 @@ NAME: string
 
 - Use exactly one of `--from FILE` and `--from-env`. `--prefix` keeps only names with that prefix and needs `--from-env`. Without it, `--from-env` skips `PATH HOME HOSTNAME TERM SHELL SHLVL PWD OLDPWD USER LOGNAME LANG LANGUAGE TZ _` and `LC_*`.
 - Keys keep file order (`--from`) or are sorted (`--from-env`). `-o FILE` refuses to overwrite without `--force`. No variables found: exit 2.
-- Type guessing, first match wins: empty → `NAME?: string`; `true`/`false` → `bool`; integer → `port` (if a name word is `PORT` and the value is 1..65535) or `int`; float → `number`; duration with a unit → `duration`; URL with a scheme and host → its preset or `url`; bare email → `email`; JSON object or array → `json`; otherwise `string`. It never guesses enums or lists, and does not mark secrets (name detection covers them).
+- Type guessing, first match wins: empty → `NAME?: string`; `true`/`false` in any case → `bool`; integer → `port` (if a name word is `PORT` and the value is 1..65535) or `int`; float → `number`; duration with a unit → `duration`; URL with a scheme and host → its preset or `url`; bare email → `email`; JSON object or array → `json`; otherwise `string`. It never guesses enums or lists, and does not mark secrets (name detection covers them).
 
 ## Behaviour details
 
