@@ -131,13 +131,13 @@ func (r *Rule) Validate(v string) string {
 			return "element count " + rangeMsg(fmtP(r.Min, itoa), fmtP(r.Max, itoa))
 		}
 	case "path":
-		if !r.Exists {
+		if !r.Exists && r.Kind == "" {
 			return ""
 		}
 		fi, err := os.Stat(v)
 		switch {
 		case err != nil:
-			return "does not exist"
+			return "does not exist or is not accessible"
 		case r.Kind == "file" && !fi.Mode().IsRegular():
 			return "not a file"
 		case r.Kind == "dir" && !fi.IsDir():
@@ -178,25 +178,14 @@ func (r *Rule) validateURL(v string) string {
 	return ""
 }
 
-// Member returns the enum member matching v: exactly, or with ci by folding ASCII A-Z only
-// (Unicode folding would accept look-alikes such as U+017F for "s").
+// Member returns the enum member matching v: exactly, or with ci by simple case folding.
 func (r *Rule) Member(v string) (string, bool) {
 	for _, m := range r.Values {
-		if m == v || r.CI && foldASCII(m) == foldASCII(v) {
+		if m == v || r.CI && strings.EqualFold(m, v) {
 			return m, true
 		}
 	}
 	return "", false
-}
-
-func foldASCII(s string) string {
-	b := []byte(s)
-	for i, c := range b {
-		if c >= 'A' && c <= 'Z' {
-			b[i] = c + 'a' - 'A'
-		}
-	}
-	return string(b)
 }
 
 func rangeMsg(lo, hi string) string { return "out of range " + lo + ".." + hi }
