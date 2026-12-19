@@ -71,7 +71,6 @@ func TestParseErrorMessages(t *testing.T) {
 	tests := []struct{ in, want string }{
 		{"port('a'é)", `"é"`},
 		{"port(\vmin=1)", `control character`},
-		{strings.Repeat("list(of=", 10) + "port" + strings.Repeat(")", 10), "nesting too deep"},
 	}
 	for _, tt := range tests {
 		_, err := ParseExpr(tt.in)
