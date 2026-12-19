@@ -15,10 +15,10 @@ plan 012. This run reverses part of them: see "Is the hardening at the right lev
 
 | Plan | Title | Priority | Effort | Depends on | Executor | Status |
 |------|-------|----------|--------|------------|----------|--------|
-| 009 | `internal/check` + `internal/dotenv`: one short rule for hiding values; `default` display, expansion taint, colour removed | P1 | M | — | opus | TODO |
-| 010 | `internal/schema`: bare words in `enum` are members (bug); `default`, `required:` and dead strictness checks removed | P1 | S | — | sonnet | TODO |
-| 011 | `cmd/envbouncer`: flags only (no `ENVBOUNCER_*`), empty file flags rejected, plain `execve`, `init` refuses an empty schema, help/version fixes | P1 | M | — | sonnet | TODO |
-| 012 | Merge 009–011, first build and test run, fix, README, delete old plans/specs | P1 | M | 009, 010, 011 | opus | TODO |
+| 009 | `internal/check` + `internal/dotenv`: one short rule for hiding values; `default` display, expansion taint, colour removed | P1 | M | — | opus | DONE |
+| 010 | `internal/schema`: bare words in `enum` are members (bug); `default`, `required:` and dead strictness checks removed | P1 | S | — | sonnet | DONE |
+| 011 | `cmd/envbouncer`: flags only (no `ENVBOUNCER_*`), empty file flags rejected, plain `execve`, `init` refuses an empty schema, help/version fixes | P1 | M | — | sonnet | DONE |
+| 012 | Merge 009–011, first build and test run, fix, README, delete old plans/specs | P1 | M | 009, 010, 011 | opus | DONE |
 
 Status values: TODO | IN PROGRESS | DONE | BLOCKED (reason) | REJECTED (reason)
 
