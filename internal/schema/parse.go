@@ -64,15 +64,11 @@ func ValidName(s string) bool {
 
 // parser is a recursive-descent parser; the grammar is ASCII, so it indexes bytes.
 type parser struct {
-	s     string
-	i     int
-	depth int
+	s string
+	i int
 }
 
 const ws = " \t\r\n" // the one whitespace set, for skipping and trimming
-
-// ponytail: depth cap; spec only needs list(of=T(...)). Also bounds error re-wrapping.
-const maxDepth = 8
 
 func (p *parser) peek() byte {
 	if p.i < len(p.s) {
@@ -102,10 +98,6 @@ func (p *parser) ident() string {
 }
 
 func (p *parser) expr() (Expr, error) {
-	if p.depth++; p.depth > maxDepth {
-		return Expr{}, fmt.Errorf("nesting too deep")
-	}
-	defer func() { p.depth-- }()
 	t := p.ident()
 	if t == "" {
 		if p.i >= len(p.s) {

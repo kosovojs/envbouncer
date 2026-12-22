@@ -30,7 +30,6 @@
             "email", "host", "ip", "duration", "uuid", "json", "list", "path"
           ]
         },
-        "required": { "type": "boolean", "description": "false is the same as the '?' suffix" },
         "secret": { "type": "boolean", "description": "force secret on/off (overrides name detection)" },
         "allowEmpty": { "type": "boolean", "description": "the empty string is a valid value" },
         "file": { "type": "boolean", "description": "false: never resolve NAME_FILE for this var" },
@@ -44,10 +43,6 @@
         "startsWith": { "type": "string" },
         "endsWith": { "type": "string" },
         "sep": { "type": "string", "description": "list: separator, default ','" },
-        "default": {
-          "type": ["string", "number", "boolean"],
-          "description": "documentation only, makes the var optional; never injected"
-        },
         "min": { "type": ["number", "string"], "description": "number/int/port value, string length, list count, or duration" },
         "max": { "type": ["number", "string"], "description": "number/int/port value, string length, list count, or duration" },
         "version": { "type": "integer", "description": "ip: 4 or 6; uuid: 1..8" },
@@ -66,7 +61,7 @@
         "of": {
           "oneOf": [
             { "type": "string" },
-            { "allOf": [ { "$ref": "#/$defs/rule" }, { "not": { "required": ["required"] } } ] }
+            { "$ref": "#/$defs/rule" }
           ],
           "description": "list: element type"
         }

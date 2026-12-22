@@ -9,7 +9,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/kosovojs/envbouncer/internal/check"
 	"github.com/kosovojs/envbouncer/internal/schema"
 )
 
@@ -19,6 +18,10 @@ var envNoise = []string{"PATH", "HOME", "HOSTNAME", "TERM", "SHELL", "SHLVL", "P
 func runInit(args []string, stdout, stderr io.Writer) int {
 	fail := func(err error) int {
 		fmt.Fprintf(stderr, "envbouncer: %v\n", err)
+		return 2
+	}
+	usageErr := func(err error) int {
+		fmt.Fprintf(stderr, "envbouncer: %v\nrun 'envbouncer init -h' for usage\n", err)
 		return 2
 	}
 	var from, prefix, out string
@@ -32,20 +35,20 @@ func runInit(args []string, stdout, stderr io.Writer) int {
 	fs.BoolVar(&force, "force", false, "overwrite the -o file")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			fmt.Fprintln(stderr, "usage: envbouncer init (--from FILE | --from-env [--prefix P]) [-o FILE [--force]]")
-			fs.SetOutput(stderr)
+			fmt.Fprintln(stdout, "usage: "+initUsage)
+			fs.SetOutput(stdout)
 			fs.PrintDefaults()
 			return 0
 		}
-		return fail(err)
+		return usageErr(err)
 	}
 	switch {
 	case fs.NArg() > 0:
-		return fail(fmt.Errorf("unexpected argument %q", fs.Arg(0)))
+		return usageErr(fmt.Errorf("unexpected argument %q", fs.Arg(0)))
 	case (from == "") == !fromEnv:
-		return fail(errors.New("init: use exactly one of --from FILE or --from-env"))
+		return usageErr(errors.New("init: use exactly one of --from FILE or --from-env"))
 	case prefix != "" && !fromEnv:
-		return fail(errors.New("--prefix requires --from-env"))
+		return usageErr(errors.New("--prefix requires --from-env"))
 	}
 
 	type kv struct{ k, v string }
@@ -54,7 +57,7 @@ func runInit(args []string, stdout, stderr io.Writer) int {
 	if fromEnv {
 		for _, e := range os.Environ() {
 			k, v, ok := strings.Cut(e, "=")
-			if !ok || !schema.ValidName(k) || strings.HasPrefix(k, "ENVBOUNCER_") {
+			if !ok || !schema.ValidName(k) {
 				continue
 			}
 			if prefix != "" && !strings.HasPrefix(k, prefix) ||
@@ -71,7 +74,7 @@ func runInit(args []string, stdout, stderr io.Writer) int {
 			return fail(err)
 		}
 		for _, f := range findings {
-			if f.Kind == check.KindBadKey {
+			if f.BadKey {
 				fmt.Fprintf(stderr, "envbouncer: warning: %s:%d: skipping invalid key\n", from, f.Line)
 			}
 		}
@@ -85,6 +88,10 @@ func runInit(args []string, stdout, stderr io.Writer) int {
 			idx[e.Key] = len(vars)
 			vars = append(vars, kv{e.Key, e.Value})
 		}
+	}
+
+	if len(vars) == 0 {
+		return fail(errors.New("init: no variables found"))
 	}
 
 	var b strings.Builder

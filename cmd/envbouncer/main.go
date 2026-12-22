@@ -14,10 +14,12 @@ import (
 	"github.com/kosovojs/envbouncer/internal/schema"
 )
 
+const initUsage = "envbouncer init (--from FILE | --from-env [--prefix P]) [-o FILE [--force]]"
+
 const usage = `usage:
   envbouncer [check] [flags] [RULE...] [-- CMD [ARGS...]]
-  envbouncer init [--from FILE | --from-env [--prefix P]] [-o FILE [--force]]
-  envbouncer version
+  ` + initUsage + `
+  envbouncer version   (or --version)
 `
 
 var version = "dev" // set with -ldflags "-X main.version=…"
@@ -39,7 +41,11 @@ func run(args []string, stdout, stderr io.Writer) int {
 			return runCheck(args[1:], stdout, stderr)
 		case "init":
 			return runInit(args[1:], stdout, stderr)
-		case "version":
+		case "version", "--version":
+			if len(args) > 1 {
+				fmt.Fprintf(stderr, "envbouncer: %s takes no arguments\n", args[0])
+				return 2
+			}
 			fmt.Fprintf(stdout, "envbouncer %s\n", version)
 			return 0
 		}
@@ -48,12 +54,12 @@ func run(args []string, stdout, stderr io.Writer) int {
 }
 
 func runCheck(args []string, stdout, stderr io.Writer) int {
-	o, err := parseCheck(args, stderr)
+	o, err := parseCheck(args, stdout)
 	if errors.Is(err, flag.ErrHelp) {
 		return 0
 	}
 	if err != nil {
-		fmt.Fprintf(stderr, "envbouncer: %v\n", err)
+		fmt.Fprintf(stderr, "envbouncer: %v\nrun 'envbouncer -h' for usage\n", err)
 		return 2
 	}
 	if o.cmd != nil {
@@ -63,28 +69,8 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 	return code
 }
 
-func envBool(name string) (bool, error) {
-	s := os.Getenv(name)
-	if s == "" {
-		return false, nil
-	}
-	v, ok := schema.ParseBool(s)
-	if !ok {
-		return false, fmt.Errorf("%s: not a boolean", name)
-	}
-	return v, nil
-}
-
-func parseCheck(args []string, stderr io.Writer) (options, error) {
+func parseCheck(args []string, stdout io.Writer) (options, error) {
 	var o options
-	resolve, err := envBool("ENVBOUNCER_RESOLVE_FILES")
-	if err != nil {
-		return o, err
-	}
-	warn, err := envBool("ENVBOUNCER_WARN_ONLY")
-	if err != nil {
-		return o, err
-	}
 	// Everything after the first "--" is the command, verbatim.
 	if i := slices.Index(args, "--"); i >= 0 {
 		o.cmd = slices.Clone(args[i+1:])
@@ -95,12 +81,11 @@ func parseCheck(args []string, stderr io.Writer) (options, error) {
 	}
 	fs := flag.NewFlagSet("envbouncer", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
-	def := os.Getenv("ENVBOUNCER_SCHEMA")
-	fs.StringVar(&o.schema, "s", def, "schema file (default $ENVBOUNCER_SCHEMA, then ./env.schema.yaml|yml|json)")
-	fs.StringVar(&o.schema, "schema", def, "same as -s")
+	fs.StringVar(&o.schema, "s", "", "schema file (default ./env.schema.yaml|yml|json)")
+	fs.StringVar(&o.schema, "schema", "", "same as -s")
 	fs.StringVar(&o.envFile, "env-file", "", "validate this .env file instead of the process environment")
-	fs.BoolVar(&o.resolveFiles, "resolve-files", resolve, "resolve NAME_FILE vars (default $ENVBOUNCER_RESOLVE_FILES)")
-	fs.BoolVar(&o.warnOnly, "warn-only", warn, "report problems but exit 0 (default $ENVBOUNCER_WARN_ONLY)")
+	fs.BoolVar(&o.resolveFiles, "resolve-files", false, "resolve NAME_FILE vars")
+	fs.BoolVar(&o.warnOnly, "warn-only", false, "report problems but exit 0")
 	fs.BoolVar(&o.normalize, "normalize", false, "with -- CMD: pass normalized bool/enum values to the command")
 	fs.StringVar(&o.format, "format", "text", "output format: text or json")
 	fs.BoolVar(&o.quiet, "q", false, "no output on success")
@@ -109,8 +94,8 @@ func parseCheck(args []string, stderr io.Writer) (options, error) {
 	for rest := args; ; {
 		if err := fs.Parse(rest); err != nil {
 			if errors.Is(err, flag.ErrHelp) {
-				fmt.Fprint(stderr, usage)
-				fs.SetOutput(stderr)
+				fmt.Fprint(stdout, usage)
+				fs.SetOutput(stdout)
 				fs.PrintDefaults()
 			}
 			return o, err
@@ -120,6 +105,18 @@ func parseCheck(args []string, stderr io.Writer) (options, error) {
 		}
 		o.rules = append(o.rules, fs.Arg(0))
 		rest = fs.Args()[1:]
+	}
+	var empty string
+	fs.Visit(func(f *flag.Flag) {
+		if (f.Name == "s" || f.Name == "schema" || f.Name == "env-file") && f.Value.String() == "" {
+			empty = "-" + f.Name
+			if len(f.Name) > 1 {
+				empty = "-" + empty
+			}
+		}
+	})
+	if empty != "" {
+		return o, fmt.Errorf("%s: empty file name", empty)
 	}
 	if o.format != "text" && o.format != "json" {
 		return o, fmt.Errorf("--format: must be text or json, got %q", o.format)
@@ -145,20 +142,13 @@ func validate(o options, jsonOut, stderr io.Writer) (check.Result, int) {
 	path := o.schema
 	if path == "" && len(inline) == 0 {
 		for _, n := range []string{"env.schema.yaml", "env.schema.yml", "env.schema.json"} {
-			_, err := os.Stat(n)
-			if err == nil {
+			if _, err := os.Lstat(n); err == nil { // a broken candidate is picked and fails in LoadFile, not skipped
 				path = n
 				break
 			}
-			if !errors.Is(err, os.ErrNotExist) { // unreadable candidate: do not fall through to a lower-priority schema
-				return fail(fmt.Errorf("%s: cannot access schema: %v", n, err))
-			}
-			if _, lerr := os.Lstat(n); lerr == nil { // dangling symlink
-				return fail(fmt.Errorf("%s: cannot access schema: dangling symlink", n))
-			}
 		}
 		if path == "" {
-			return fail(errors.New("no schema: use -s FILE, ENVBOUNCER_SCHEMA, ./env.schema.yaml, or inline rules"))
+			return fail(errors.New("no schema: use -s FILE, ./env.schema.yaml, or inline rules"))
 		}
 	}
 	var fileRules []*schema.Rule
@@ -174,7 +164,6 @@ func validate(o options, jsonOut, stderr io.Writer) (check.Result, int) {
 
 	var problems []check.Problem
 	env := map[string]string{}
-	hide := map[string]bool{}
 	if o.envFile != "" {
 		entries, findings, err := loadDotenv(o.envFile)
 		if err != nil {
@@ -182,14 +171,13 @@ func validate(o options, jsonOut, stderr io.Writer) (check.Result, int) {
 		}
 		for _, e := range entries {
 			env[e.Key] = e.Value
-			hide[e.Key] = e.Expanded
 		}
 		for _, f := range findings {
-			msg := "duplicate key"
-			if f.Kind == check.KindBadKey {
-				msg = "invalid key name"
+			kind, msg := check.KindDuplicate, "duplicate key"
+			if f.BadKey {
+				kind, msg = check.KindBadKey, "invalid key name"
 			}
-			problems = append(problems, check.Problem{Var: f.Key, Kind: f.Kind, Message: msg, Source: o.envFile, Line: f.Line})
+			problems = append(problems, check.Problem{Var: f.Key, Kind: kind, Message: msg, Source: o.envFile, Line: f.Line})
 		}
 	} else {
 		for _, kv := range os.Environ() {
@@ -199,16 +187,14 @@ func validate(o options, jsonOut, stderr io.Writer) (check.Result, int) {
 		}
 	}
 
-	res := check.Run(rules, env, check.Options{ResolveFiles: o.resolveFiles, Normalize: o.normalize, Hide: hide})
+	res := check.Run(rules, env, check.Options{ResolveFiles: o.resolveFiles, Normalize: o.normalize})
 	problems = append(problems, res.Problems...)
 	rep := check.Report{OK: len(problems) == 0, WarnOnly: o.warnOnly, Checked: res.Checked, Problems: problems}
 	if !(o.quiet && rep.OK) {
 		if o.format == "json" {
 			check.WriteJSON(jsonOut, rep)
 		} else {
-			f, isFile := stderr.(*os.File)
-			_, noColor := os.LookupEnv("NO_COLOR")
-			check.WriteText(stderr, rep, path, isFile && isTerminal(f) && !noColor)
+			check.WriteText(stderr, rep, path)
 		}
 	}
 	if !rep.OK && !o.warnOnly {

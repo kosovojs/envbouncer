@@ -14,10 +14,9 @@ import (
 // Rule is a validated, fully interpreted rule for one variable.
 type Rule struct {
 	Name       string
-	Type       string  // as written: "port", "postgres-url", …
-	Optional   bool    // '?', required: false, or default set
-	Default    *string // never injected or validated; shown in invalid-value messages of non-secret vars (Task 6)
-	Secret     *bool   // nil = detect by name (Task 5)
+	Type       string // as written: "port", "postgres-url", …
+	Optional   bool   // '?'
+	Secret     *bool  // nil = detect by name
 	AllowEmpty bool
 	Desc       string
 	NoFile     bool     // file=false
@@ -62,10 +61,10 @@ type opts = map[string]optKind
 
 var schemeRE = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*$`) // RFC 3986 scheme
 
-var genericOpts = opts{"secret": kBool, "default": kStr, "allowEmpty": kBool, "desc": kStr, "file": kBool}
+var genericOpts = opts{"secret": kBool, "allowEmpty": kBool, "desc": kStr, "file": kBool}
 
-// bareFlags may be written without "=true".
-var bareFlags = map[string]bool{"secret": true, "strict": true, "ci": true, "exists": true, "db": true, "allowEmpty": true}
+// bareFlags may be written without "=true" (not inside enum).
+var bareFlags = map[string]bool{"secret": true, "strict": true, "exists": true, "db": true, "allowEmpty": true}
 
 func withSchemes(s ...string) func(*Rule) { return func(r *Rule) { r.Schemes = slices.Clone(s) } }
 
@@ -111,7 +110,7 @@ func Build(name string, optional bool, e Expr) (*Rule, error) {
 	seen := map[string]bool{}
 	for _, a := range e.Args {
 		key := a.Key
-		if key == "" && !a.Quoted && a.Sub == nil && bareFlags[a.Value] {
+		if e.Type != "enum" && key == "" && !a.Quoted && a.Sub == nil && bareFlags[a.Value] {
 			_, own := ts.opts[a.Value]
 			if _, gen := genericOpts[a.Value]; own || gen {
 				key = a.Value
@@ -154,23 +153,6 @@ func Build(name string, optional bool, e Expr) (*Rule, error) {
 			return nil, errf("option %q: %v", key, err)
 		}
 	}
-	if r.Kind != "" {
-		for _, a := range e.Args {
-			if a.Key == "exists" && a.Value == "false" {
-				return nil, errf("kind implies exists; exists=false not allowed")
-			}
-		}
-	}
-	if r.CI {
-		seenCI := map[string]bool{}
-		for _, v := range r.Values {
-			f := foldASCII(v)
-			if seenCI[f] {
-				return nil, errf("duplicate enum member %q (ci)", v)
-			}
-			seenCI[f] = true
-		}
-	}
 	if e.Type == "enum" && len(r.Values) == 0 {
 		return nil, errf("enum needs at least one member")
 	}
@@ -196,9 +178,6 @@ func (r *Rule) set(name string, k optKind, a Arg) error {
 		r.Of = of
 		if err != nil {
 			return errors.New(strings.TrimPrefix(err.Error(), r.Name+": "))
-		}
-		if of.Default != nil || of.AllowEmpty || of.Desc != "" || of.NoFile {
-			return errors.New("default, allowEmpty, desc and file have no effect inside of=; set them on the list")
 		}
 		return nil
 	}
@@ -275,8 +254,6 @@ func (r *Rule) set(name string, k optKind, a Arg) error {
 		}
 	case kStr:
 		switch name {
-		case "default":
-			r.Default, r.Optional = &v, true
 		case "desc":
 			r.Desc = v
 		case "startsWith":

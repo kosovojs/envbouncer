@@ -35,9 +35,8 @@ func TestInitFromEnv(t *testing.T) {
 	if !strings.Contains(out, "\nAPP_A: string\n") || strings.Contains(out, "\nPATH:") || strings.Contains(out, "\nLC_ALL:") || strings.Contains(out, "\nHOME:") {
 		t.Error(out)
 	}
-	t.Setenv("ENVBOUNCER_SCHEMA", "x")
-	if code, out, _ := runT(t, "init", "--from-env", "--prefix", "ENVB"); code != 0 || strings.Contains(out, "ENVBOUNCER_SCHEMA") {
-		t.Errorf("own vars drafted: %d %q", code, out)
+	if code, _, _ := runT(t, "init", "--from-env", "--prefix", "NO_SUCH_PREFIX_"); code != 2 {
+		t.Error("no variables found")
 	}
 }
 

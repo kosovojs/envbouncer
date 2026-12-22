@@ -36,7 +36,7 @@ func TestSchemaJSONMatchesTypeTable(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("type enum %v, want %v", got, want)
 	}
-	wantProps := map[string]bool{"type": true, "required": true, "values": true}
+	wantProps := map[string]bool{"type": true, "values": true}
 	for k := range genericOpts {
 		wantProps[k] = true
 	}

@@ -9,14 +9,13 @@ import (
 
 type Entry struct {
 	Key, Value string
-	Line       int  // line where the key starts (1-based)
-	Expanded   bool // Expanded: the value contains text substituted from another key
+	Line       int // line where the key starts (1-based)
 }
 
 type Finding struct {
-	Key  string
-	Line int
-	Kind string // "duplicate" or "bad-key": must equal check.KindDuplicate / check.KindBadKey (cmd test pins it)
+	Key    string // "" for a bad key: the raw text may hold a secret and never leaves the parser
+	Line   int
+	BadKey bool // false = duplicate key
 }
 
 // ParseError never contains file content.
@@ -110,7 +109,7 @@ func expand(s string, i int, vars map[string]string, dq bool) (string, int, stri
 	return v, d + 1 + end + 1, ""
 }
 
-func expandAll(s string, vars map[string]string) (out string, expanded bool, errMsg string) {
+func expandAll(s string, vars map[string]string) (out string, errMsg string) {
 	var b strings.Builder
 	for i := 0; i < len(s); {
 		if s[i] != '$' {
@@ -120,16 +119,15 @@ func expandAll(s string, vars map[string]string) (out string, expanded bool, err
 		}
 		v, n, msg := expand(s, i, vars, false)
 		if msg != "" {
-			return "", false, msg
+			return "", msg
 		}
-		expanded = expanded || n > i+1
 		if b.Len()+len(v) > maxValue {
-			return "", false, errTooLarge
+			return "", errTooLarge
 		}
 		b.WriteString(v)
 		i = n
 	}
-	return b.String(), expanded, ""
+	return b.String(), ""
 }
 
 // Parse returns every valid-key entry in file order (duplicates included; callers let the last win),
@@ -167,7 +165,6 @@ func Parse(data []byte) ([]Entry, []Finding, error) {
 			p++
 		}
 		var val, msg string
-		expanded := false
 		after := end
 		switch {
 		case p < end && s[p] == '\'':
@@ -205,7 +202,6 @@ func Parse(data []byte) ([]Entry, []Finding, error) {
 					if m != "" {
 						return fail(m)
 					}
-					expanded = expanded || n > j+1
 					if b.Len()+len(v) > maxValue {
 						return fail(errTooLarge)
 					}
@@ -227,7 +223,7 @@ func Parse(data []byte) ([]Entry, []Finding, error) {
 					break
 				}
 			}
-			if val, expanded, msg = expandAll(strings.Trim(raw, " \t"), vars); msg != "" {
+			if val, msg = expandAll(strings.Trim(raw, " \t"), vars); msg != "" {
 				return fail(msg)
 			}
 		}
@@ -246,9 +242,9 @@ func Parse(data []byte) ([]Entry, []Finding, error) {
 			return fail(errTooLarge)
 		}
 		if key == "" || !isStart(key[0]) || nameRun(key, 0) != len(key) {
-			findings = append(findings, Finding{key, start, "bad-key"})
+			findings = append(findings, Finding{Line: start, BadKey: true})
 		} else {
-			entries = append(entries, Entry{key, val, start, expanded})
+			entries = append(entries, Entry{key, val, start})
 			vars[key] = val
 		}
 		line += strings.Count(s[i:after], "\n") + 1
@@ -260,7 +256,7 @@ func Parse(data []byte) ([]Entry, []Finding, error) {
 	}
 	for _, e := range entries {
 		if count[e.Key] > 1 {
-			findings = append(findings, Finding{e.Key, e.Line, "duplicate"})
+			findings = append(findings, Finding{Key: e.Key, Line: e.Line})
 		}
 	}
 	return entries, findings, nil

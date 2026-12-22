@@ -10,10 +10,7 @@ import (
 	"github.com/kosovojs/envbouncer/internal/schema"
 )
 
-type Options struct {
-	ResolveFiles, Normalize bool
-	Hide                    map[string]bool // Hide: var names whose value must be treated as secret (built by .env expansion)
-}
+type Options struct{ ResolveFiles, Normalize bool }
 
 type Result struct {
 	Problems []Problem         // in rule order, never nil
@@ -30,7 +27,7 @@ const maxEnvString = 128 << 10
 // readFile reads the file named by x_FILE, strips one trailing newline. The error message is built
 // without OS error text and without the path: X_FILE sometimes holds the secret itself by mistake.
 func readFile(x, path string) (content, errMsg string) {
-	// ponytail: a FIFO/tty path with no writer blocks here; docker stop still works via the SIGTERM handler. Add O_NONBLOCK + regular-file check if it bites (breaks <(cmd)).
+	// ponytail: a FIFO/tty path with no writer blocks here; SIGTERM still ends the process. Add O_NONBLOCK + regular-file check if it bites (breaks <(cmd)).
 	limit := maxEnvString - len(x) - 2 // "x=" + content + NUL
 	f, err := os.Open(path)
 	if err != nil {
@@ -62,22 +59,22 @@ func Run(rules []*schema.Rule, env map[string]string, opt Options) Result {
 	}
 	for _, r := range rules {
 		x := r.Name
-		fail := func(kind, msg string, def *string) {
+		fail := func(kind, msg string) {
 			if r.Desc != "" {
 				msg += " — " + r.Desc
 			}
-			res.Problems = append(res.Problems, Problem{Var: x, Type: r.Type, Kind: kind, Message: msg, Default: def})
+			res.Problems = append(res.Problems, Problem{Var: x, Type: r.Type, Kind: kind, Message: msg})
 		}
 		v, present := env[x]
 		fromFile := false
 		if path := env[x+"_FILE"]; opt.ResolveFiles && !r.NoFile && !names[x+"_FILE"] && path != "" {
 			if v != "" {
-				fail(KindFileConflict, "both "+x+" and "+x+"_FILE set", nil)
+				fail(KindFileConflict, "both "+x+" and "+x+"_FILE set")
 				continue
 			}
 			content, msg := readFile(x, path)
 			if msg != "" {
-				fail(KindFileUnreadable, msg, nil)
+				fail(KindFileUnreadable, msg)
 				continue
 			}
 			v, present, fromFile = content, true, true
@@ -92,29 +89,15 @@ func Run(rules []*schema.Rule, env map[string]string, opt Options) Result {
 				if present {
 					msg = "empty"
 				}
-				fail(KindMissing, msg, nil)
+				fail(KindMissing, msg)
 			}
 			continue
 		}
 		if v == "" { // allowEmpty: valid, no type checks
 			continue
 		}
-		inherent := fromFile || IsSecret(r)
-		secret := inherent || opt.Hide[x]
 		if msg := r.Validate(v); msg != "" {
-			if secret && !inherent { // hidden only because .env expansion built it
-				msg = "value hidden (built by .env expansion): " + msg
-			} else {
-				msg = Describe(r, secret, v, msg)
-			}
-			var def *string
-			if r.Default != nil && !inherent && r.Type != "list" && !freeForm(r) {
-				if shown, why := redact(r, *r.Default); why == "" {
-					msg += " (default: " + quote(shown) + ")"
-					def = &shown
-				}
-			}
-			fail(KindInvalid, msg, def)
+			fail(KindInvalid, Describe(r, fromFile, v, msg))
 			continue
 		}
 		if opt.Normalize {
@@ -129,7 +112,7 @@ func Run(rules []*schema.Rule, env map[string]string, opt Options) Result {
 					out = m
 				}
 			}
-			if out != env[x] || fromFile {
+			if out != env[x] {
 				res.Set[x] = out
 			}
 		}

@@ -15,34 +15,34 @@ func TestParse(t *testing.T) {
 		in   string
 		want []Entry
 	}{
-		{"A=1\nB = 2\n  export C=3\n", []Entry{{"A", "1", 1, false}, {"B", "2", 2, false}, {"C", "3", 3, false}}},
-		{"# c\n\nA=x # comment\n", []Entry{{"A", "x", 3, false}}},
-		{"A=x#y", []Entry{{"A", "x#y", 1, false}}},
-		{"PASS=abc#123\nURL=http://h/#f", []Entry{{"PASS", "abc#123", 1, false}, {"URL", "http://h/#f", 2, false}}},
-		{"TOKEN=YWJj==", []Entry{{"TOKEN", "YWJj==", 1, false}}},
-		{"A= #x", []Entry{{"A", "", 1, false}}},
-		{"A=  spaced value  ", []Entry{{"A", "spaced value", 1, false}}},
-		{`A='lit $B \n'`, []Entry{{"A", `lit $B \n`, 1, false}}},
-		{"A='multi\nline'\nB=2", []Entry{{"A", "multi\nline", 1, false}, {"B", "2", 3, false}}},
-		{`A="x\ty\n\"\\\$"`, []Entry{{"A", "x\ty\n\"\\$", 1, false}}},
-		{"A=\"multi\nline\"", []Entry{{"A", "multi\nline", 1, false}}},
-		{"A=\"q\"  # c", []Entry{{"A", "q", 1, false}}},
-		{"B=hi\nA=${B}-$B-${B:-d}-${C:-d}-${C-d}", []Entry{{"B", "hi", 1, false}, {"A", "hi-hi-hi-d-d", 2, true}}},
-		{"E=\nA=${E:-d}|${E-d}", []Entry{{"E", "", 1, false}, {"A", "d|", 2, true}}},
-		{"B=x\nA=\"${B}y\"", []Entry{{"B", "x", 1, false}, {"A", "xy", 2, true}}},
-		{"B=x\nA=$B_C", []Entry{{"B", "x", 1, false}, {"A", "", 2, true}}},
-		{"A=${ENVBOUNCER_TEST_HOST}", []Entry{{"A", "", 1, true}}},
-		{"A=$(whoami) `id`", []Entry{{"A", "$(whoami) `id`", 1, false}}},
-		{"A=a$ $1 $-", []Entry{{"A", "a$ $1 $-", 1, false}}},
-		{`A="a$ $1"`, []Entry{{"A", "a$ $1", 1, false}}},
-		{"A=${A:-price$}", []Entry{{"A", "price$", 1, true}}},
-		{`A=ab"c`, []Entry{{"A", `ab"c`, 1, false}}},
-		{"A=1\r\nB=\"x\r\ny\"\r\n", []Entry{{"A", "1", 1, false}, {"B", "x\ny", 2, false}}},
-		{"\ufeffA=1", []Entry{{"A", "1", 1, false}}},
-		{"export\tKEY=v", []Entry{{"KEY", "v", 1, false}}},
-		{"A=#x", []Entry{{"A", "#x", 1, false}}},
-		{"A=\u00a0x\u00a0", []Entry{{"A", "\u00a0x\u00a0", 1, false}}},
-		{"A=x\nA=y", []Entry{{"A", "x", 1, false}, {"A", "y", 2, false}}},
+		{"A=1\nB = 2\n  export C=3\n", []Entry{{"A", "1", 1}, {"B", "2", 2}, {"C", "3", 3}}},
+		{"# c\n\nA=x # comment\n", []Entry{{"A", "x", 3}}},
+		{"A=x#y", []Entry{{"A", "x#y", 1}}},
+		{"PASS=abc#123\nURL=http://h/#f", []Entry{{"PASS", "abc#123", 1}, {"URL", "http://h/#f", 2}}},
+		{"TOKEN=YWJj==", []Entry{{"TOKEN", "YWJj==", 1}}},
+		{"A= #x", []Entry{{"A", "", 1}}},
+		{"A=  spaced value  ", []Entry{{"A", "spaced value", 1}}},
+		{`A='lit $B \n'`, []Entry{{"A", `lit $B \n`, 1}}},
+		{"A='multi\nline'\nB=2", []Entry{{"A", "multi\nline", 1}, {"B", "2", 3}}},
+		{`A="x\ty\n\"\\\$"`, []Entry{{"A", "x\ty\n\"\\$", 1}}},
+		{"A=\"multi\nline\"", []Entry{{"A", "multi\nline", 1}}},
+		{"A=\"q\"  # c", []Entry{{"A", "q", 1}}},
+		{"B=hi\nA=${B}-$B-${B:-d}-${C:-d}-${C-d}", []Entry{{"B", "hi", 1}, {"A", "hi-hi-hi-d-d", 2}}},
+		{"E=\nA=${E:-d}|${E-d}", []Entry{{"E", "", 1}, {"A", "d|", 2}}},
+		{"B=x\nA=\"${B}y\"", []Entry{{"B", "x", 1}, {"A", "xy", 2}}},
+		{"B=x\nA=$B_C", []Entry{{"B", "x", 1}, {"A", "", 2}}},
+		{"A=${ENVBOUNCER_TEST_HOST}", []Entry{{"A", "", 1}}},
+		{"A=$(whoami) `id`", []Entry{{"A", "$(whoami) `id`", 1}}},
+		{"A=a$ $1 $-", []Entry{{"A", "a$ $1 $-", 1}}},
+		{`A="a$ $1"`, []Entry{{"A", "a$ $1", 1}}},
+		{"A=${A:-price$}", []Entry{{"A", "price$", 1}}},
+		{`A=ab"c`, []Entry{{"A", `ab"c`, 1}}},
+		{"A=1\r\nB=\"x\r\ny\"\r\n", []Entry{{"A", "1", 1}, {"B", "x\ny", 2}}},
+		{"\ufeffA=1", []Entry{{"A", "1", 1}}},
+		{"export\tKEY=v", []Entry{{"KEY", "v", 1}}},
+		{"A=#x", []Entry{{"A", "#x", 1}}},
+		{"A=\u00a0x\u00a0", []Entry{{"A", "\u00a0x\u00a0", 1}}},
+		{"A=x\nA=y", []Entry{{"A", "x", 1}, {"A", "y", 2}}},
 	}
 	for _, tt := range tests {
 		got, _, err := Parse([]byte(tt.in))
@@ -54,9 +54,11 @@ func TestParse(t *testing.T) {
 
 func TestParseFindings(t *testing.T) {
 	_, f, err := Parse([]byte("A=x\n1A=x\nA B=y\n=z\nA=y\nB=1\nA=z\n"))
-	want := []Finding{{"1A", 2, "bad-key"}, {"A B", 3, "bad-key"}, {"", 4, "bad-key"},
-		{"A", 1, "duplicate"}, {"A", 5, "duplicate"}, {"A", 7, "duplicate"}}
-	sort.Slice(f, func(i, j int) bool { return f[i].Kind < f[j].Kind || f[i].Kind == f[j].Kind && f[i].Line < f[j].Line })
+	want := []Finding{{"", 2, true}, {"", 3, true}, {"", 4, true},
+		{"A", 1, false}, {"A", 5, false}, {"A", 7, false}}
+	sort.Slice(f, func(i, j int) bool {
+		return f[i].BadKey && !f[j].BadKey || f[i].BadKey == f[j].BadKey && f[i].Line < f[j].Line
+	})
 	if err != nil || !reflect.DeepEqual(f, want) {
 		t.Errorf("%+v %v", f, err)
 	}
